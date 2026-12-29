@@ -4718,6 +4718,11 @@ function buildOptionField(w, o, onValChange, stack) {
           (k !== 'docker' || showType === 'unraid' || k === optVal(w, o))
           && (k !== 'alerts' || showType !== 'synology' || k === optVal(w, o))) : choices;
       fill(nasShow(ringOn([...(o.choices || [])])));
+      if (w.type === 'clash') {
+        fetch('/api/clash').then(r => r.ok ? r.json() : null).then(data => {
+          if (data?.online) fill([...o.choices, ...data.groups.map(g => [g.name, g.name])]);
+        }).catch(() => {}); // Keep saved selections when Mihomo is offline.
+      }
       // Quota ring: offer every provider CodexBar / local quotas currently report.
       if (o.key === 'provider' && w.type === 'quotaring') {
         fetch('/api/quotas').then((r) => r.ok ? r.json() : null).then((data) => {

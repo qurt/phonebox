@@ -1346,6 +1346,8 @@ app.MapGet("/api/octoprint", (OctoPrintMonitor octo, ConfigStore cfg) =>
 });
 app.MapPost("/api/octoprint/test", async (OctoPrintPrinter body, ConfigStore cfg, CancellationToken ct) =>
     Results.Json(await OctoPrintMonitor.TestTypedAsync(body, cfg.Get().OctoPrint, ct)));
+app.MapGet("/api/clash", (CancellationToken ct) => ClashMonitor.ReadAsync(ct));
+
 // NAS servers: each server's name and type, the connection's state and what it last read (a TrueNAS server's system,
 // pools and live figures; an Unraid server's array, pools, disks, notifications and containers;
 // a Proxmox VE cluster's nodes, machines and storages), for the NAS widget (never

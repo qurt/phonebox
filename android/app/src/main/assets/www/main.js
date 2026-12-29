@@ -44,6 +44,7 @@ import './widgets/github-stars.js';
 import './widgets/hermes.js';
 import './widgets/bambu.js';
 import './widgets/octoprint.js';
+import './widgets/clash.js';
 import './widgets/truenas.js';
 import './widgets/websites.js';
 import './widgets/jellyfin.js';
