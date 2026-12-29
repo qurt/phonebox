@@ -27,15 +27,15 @@ async function show(page, widgets, display = {}) {
 
 test('compact microphone alone polls the live input and clears its bar on mute', async ({ page }) => {
   await show(page, [{ id: 'm', type: 'microphone', x: 0, y: 0, w: 6, h: 1, options: { layout: 'compact' } }]);
-  const toggle = page.locator('.deck-mic-compact button');
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  const setMuted = muted => page.evaluate(value =>
+    fetch('/agent/api/controls/command/device?id=mic&muted=' + value, { method: 'POST' }).then(r => r.ok), muted);
   await page.evaluate(() => { window.__levelsAnswer = { devices: [{ id: 'mic', peak: 0.1 }] }; });
-  await toggle.click();
+  await setMuted(false);
   await expect.poll(() => page.evaluate(() => window.__levels)).toBeGreaterThan(3);
   const bar = page.locator('.deck-mic-compact .deck-meter i');
   await expect.poll(() => bar.evaluate(el => el.style.clipPath)).toContain('33.3%');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await setMuted(true);
+  await expect(page.locator('.deck-mic-compact .deck-meter')).not.toHaveAttribute('data-level', 'd:mic');
   await expect.poll(() => bar.evaluate(el => el.style.clipPath)).toContain('100%');
 });
 
