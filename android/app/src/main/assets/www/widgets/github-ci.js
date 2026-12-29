@@ -1,4 +1,4 @@
-import { LOCALE, ago, api, h, t, toast } from '../main.js';
+import { LOCALE, ago, api, h, idle, nightOn, t, toast } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 
@@ -74,6 +74,6 @@ W['github-ci'] = {
       render();
     });
     render();
-    return { update: tick };
+    return { update() { if (!idle() && !nightOn) tick(); } };
   },
 };

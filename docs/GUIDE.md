@@ -924,13 +924,17 @@ discover or refresh hosts on demand.
 
 Sign in with `gh auth login --hostname github.com` on the computer and add **GitHub CI Monitor** under **AI & code**.
 All paired panels with access to this feed can see repository, branch and workflow names, including private and
-organization repositories readable by this account. The agent polls only when the widget is on an enabled page.
+organization repositories readable by this account. The agent checks GitHub only on demand from a panel reading
+this feed. The phone stops requesting updates when paused, hidden or in night mode. Other panels share the cache.
 
 Choose **View** in the widget settings. **Overview** (default) shows the latest run per workflow across branches,
 failures first. **Activity** lists the ten latest runs by workflow name. **Activity Jobs** lists the ten newest
 jobs from those ten runs. Only this view requests job details from GitHub. Tap a row to open its run or job on GitHub. While visible, the widget
-shows a toast on a new failure. The agent normally checks every three minutes, every 30 seconds during builds,
-and less frequently for large accounts. An unavailable count indicates repositories GitHub refused to return.
+shows a toast on a new failure. The agent checks for runs about every three minutes. Only repositories with
+active runs switch to 30-second checks. Large accounts and rate limits may increase these intervals.
+Completed job lists are reused until the parent run changes or is rerun. Repository discovery and rechecking
+completed workflows outside the newest 100 runs can take up to an hour of normal polling. New runs appear in
+the recent list without waiting for that recheck. An unavailable count indicates repositories GitHub refused to return.
 
 ### GitHub stars
 

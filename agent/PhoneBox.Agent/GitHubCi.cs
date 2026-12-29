@@ -1,22 +1,25 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading.Channels;
 
 namespace PhoneBox.Agent;
 
 public sealed class GitHubCi(ConfigStore config) : BackgroundService
 {
-    public sealed record Run(string Repo, long Workflow, long Id, string Name, string Branch, string State, long Created, long Number, long? JobId = null);
+    public sealed record Run(string Repo, long Workflow, long Id, string Name, string Branch, string State,
+        long Created, long Number, long? JobId = null, [property: JsonIgnore] int Attempt = 1);
     public sealed record Feed(string State, Run[] Runs, int Unreadable = 0, Run[]? Jobs = null, int UnreadableJobs = 0);
     private volatile Feed _feed = new("loading", []);
-    private bool Enabled => config.Get().Widgets(enabledPagesOnly: true).Any(w => w.Type == "github-ci");
-    public Feed Snapshot() => Enabled ? _feed : new("off", []);
+    private readonly Channel<bool> _demand = Channel.CreateBounded<bool>(1);
 
     internal static Run Parse(string repo, JsonElement r) => new(repo,
         r.GetProperty("workflow_id").GetInt64(), r.GetProperty("id").GetInt64(),
         r.GetProperty("name").GetString() ?? r.GetProperty("path").GetString() ?? "Workflow",
         r.GetProperty("head_branch").GetString() ?? "",
         r.GetProperty("conclusion").GetString() ?? r.GetProperty("status").GetString() ?? "unknown",
-        r.GetProperty("created_at").GetDateTimeOffset().ToUnixTimeMilliseconds(), r.GetProperty("run_number").GetInt64());
+        r.GetProperty("created_at").GetDateTimeOffset().ToUnixTimeMilliseconds(), r.GetProperty("run_number").GetInt64(),
+        Attempt: r.TryGetProperty("run_attempt", out var attempt) ? attempt.GetInt32() : 1);
 
     internal static Run ParseJob(Run run, JsonElement job) => run with
     {
@@ -29,134 +32,233 @@ public sealed class GitHubCi(ConfigStore config) : BackgroundService
                 ? job.GetProperty("started_at").GetDateTimeOffset().ToUnixTimeMilliseconds() : run.Created
     };
 
+    public Feed Snapshot()
+    {
+        if (!config.Get().Widgets(enabledPagesOnly: true).Any(w => w.Type == "github-ci")) return new("off", []);
+        _demand.Writer.TryWrite(true);
+        return _feed;
+    }
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        using var http = new HttpClient(new HttpClientHandler
         {
-            BaseAddress = new Uri("https://api.github.com/"), Timeout = TimeSpan.FromSeconds(20)
-        };
+            AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All
+        }) { BaseAddress = new Uri("https://api.github.com/"), Timeout = TimeSpan.FromSeconds(20) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("PhoneBox/" + AppPaths.Version);
-        while (!ct.IsCancellationRequested)
+        var cache = new Cache();
+        var next = DateTimeOffset.MinValue;
+        await foreach (var _ in _demand.Reader.ReadAllAsync(ct))
         {
-            var seconds = 10;
-            if (!Enabled)
+            var now = DateTimeOffset.UtcNow;
+            if (now < next) continue;
+            var modes = config.Get().Widgets(enabledPagesOnly: true).Where(w => w.Type == "github-ci")
+                .Select(w => w.Str("mode")).ToArray();
+            if (modes.Length == 0) continue;
+            var token = await UpdateService.GhTokenAsync(ct, "github.com");
+            if (http.DefaultRequestHeaders.Authorization?.Parameter != token)
             {
-                http.DefaultRequestHeaders.Authorization = null;
+                cache = new Cache();
                 _feed = new("loading", []);
+                http.DefaultRequestHeaders.Authorization = token is null ? null : new("Bearer", token);
             }
-            else
+            next = now.AddMinutes(3);
+            if (token is null) { _feed = new("signedOut", []); continue; }
+            try
             {
-                seconds = 180;
-                var token = await UpdateService.GhTokenAsync(ct, "github.com");
-                if (token is null) _feed = new("signedOut", []);
-                else
-                {
-                    if (http.DefaultRequestHeaders.Authorization?.Parameter != token) _feed = new("loading", []);
-                    http.DefaultRequestHeaders.Authorization = new("Bearer", token);
-                    try
-                    {
-                        (_feed, seconds) = await Poll(http, ct);
-                    }
-                    catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or JsonException or TaskCanceledException or InvalidOperationException or KeyNotFoundException or FormatException or IOException)
-                    {
-                        if (e is HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests }) seconds = 3600;
-                        _feed = e is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized }
-                            ? new("signedOut", []) : _feed with { State = "failed" };
-                    }
-                }
+                (_feed, next) = await cache.Poll(http, now, modes.Any(m => m is not ("activity" or "jobs")), modes.Contains("jobs"), ct);
             }
-            await Task.Delay(TimeSpan.FromSeconds(seconds), ct);
+            catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or JsonException or TaskCanceledException or InvalidOperationException or KeyNotFoundException or FormatException or IOException)
+            {
+                if (e is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized })
+                {
+                    cache = new Cache();
+                    _feed = new("signedOut", []);
+                }
+                else _feed = _feed with { State = "failed" };
+                if (cache.RetryAt > next) next = cache.RetryAt;
+            }
         }
     }
 
-    private async Task<(Feed, int)> Poll(HttpClient http, CancellationToken ct)
+    // One writer, scoped to the current CLI token. Keep only parsed rows, never raw GitHub responses.
+    internal sealed class Cache
     {
-        var modes = config.Get().Widgets(enabledPagesOnly: true).Where(w => w.Type == "github-ci")
-            .Select(w => w.Str("mode")).ToArray();
-        bool overview = modes.Any(m => m is not ("activity" or "jobs"));
-        var runs = new List<Run>();
-        int unreadable = 0, requests = 0;
-        async Task<JsonElement> Read(string path)
-        {
-            requests++;
-            using var response = await http.GetAsync(path, ct);
-            if (response.StatusCode == HttpStatusCode.TooManyRequests ||
-                response.Headers.TryGetValues("X-RateLimit-Remaining", out var left) && left.Contains("0"))
-                throw new HttpRequestException(null, null, HttpStatusCode.TooManyRequests);
-            response.EnsureSuccessStatusCode();
-            using var doc = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(ct));
-            return doc.RootElement.Clone();
-        }
+        private sealed record Repo(Run[] Runs, string? ETag, DateTimeOffset Due, bool Overview, long[]? Workflows);
+        private readonly Dictionary<string, Repo> _repos = [];
+        private readonly Dictionary<long, (Run Parent, Run[] Jobs)> _jobs = [];
+        private string[] _names = [];
+        private DateTimeOffset _discover;
+        public DateTimeOffset RetryAt { get; private set; }
 
-        for (int page = 1; Enabled; page++)
+        private static bool Active(Run r) => r.State is "queued" or "in_progress" or "pending" or "waiting" or "requested";
+
+        internal async Task<(Feed, DateTimeOffset)> Poll(HttpClient http, DateTimeOffset now, bool overview, bool wantJobs, CancellationToken ct)
         {
-            var repos = await Read($"user/repos?per_page=100&page={page}");
-            foreach (var item in repos.EnumerateArray())
+            int unreadable = 0, requests = 0;
+            async Task<HttpResponseMessage> Get(string path, string? tag = null)
             {
-                if (!Enabled) break;
-                var repo = GitHubStars.Normalize(item.GetProperty("full_name").GetString());
-                if (repo is null) continue;
-                var path = $"repos/{repo}/actions";
-                try
+                requests++;
+                using var request = new HttpRequestMessage(HttpMethod.Get, path);
+                if (tag != null) request.Headers.IfNoneMatch.ParseAdd(tag);
+                var response = await http.SendAsync(request, ct);
+                if (response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotModified) return response;
+                using (response)
                 {
-                    var recent = (await Read($"{path}/runs?per_page={(overview ? 100 : 10)}")).GetProperty("workflow_runs");
-                    var seen = new HashSet<long>();
-                    foreach (var r in recent.EnumerateArray())
+                    var headers = response.Headers;
+                    bool exhausted = headers.TryGetValues("X-RateLimit-Remaining", out var left) && left.Contains("0");
+                    if (exhausted || response.StatusCode == HttpStatusCode.TooManyRequests || headers.RetryAfter != null)
                     {
-                        var run = Parse(repo, r);
-                        runs.Add(run);
-                        seen.Add(run.Workflow);
+                        RetryAt = headers.RetryAfter?.Date ?? DateTimeOffset.UtcNow + (headers.RetryAfter?.Delta ?? TimeSpan.FromMinutes(3));
+                        if (exhausted && headers.TryGetValues("X-RateLimit-Reset", out var reset) &&
+                            long.TryParse(reset.FirstOrDefault(), out var epoch) && epoch is > 0 and < 253402300799)
+                            RetryAt = DateTimeOffset.FromUnixTimeSeconds(epoch).AddSeconds(1);
+                        throw new HttpRequestException(null, null, HttpStatusCode.TooManyRequests);
                     }
-                    // A busy workflow can push a quieter one out of the recent activity window.
-                    if (recent.GetArrayLength() < 100) continue;
-                    for (int p = 1; ; p++)
-                    {
-                        var workflows = (await Read($"{path}/workflows?per_page=100&page={p}")).GetProperty("workflows");
-                        foreach (var w in workflows.EnumerateArray())
-                        {
-                            var id = w.GetProperty("id").GetInt64();
-                            if (seen.Contains(id)) continue;
-                            var last = await Read($"{path}/workflows/{id}/runs?per_page=1");
-                            foreach (var r in last.GetProperty("workflow_runs").EnumerateArray()) runs.Add(Parse(repo, r));
-                        }
-                        if (workflows.GetArrayLength() < 100) break;
-                    }
-                }
-                catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Conflict)
-                {
-                    unreadable++;
+                    throw new HttpRequestException(null, null, response.StatusCode);
                 }
             }
-            if (repos.GetArrayLength() < 100) break;
-        }
-        var feed = Summarize(runs, unreadable, overview);
-        if (modes.Contains("jobs"))
-        {
-            var jobs = new List<Run>();
-            int missed = 0;
-            // shortcut: inspect the ten latest runs, widen the window if older runs need late jobs.
-            foreach (var run in feed.Runs.Take(10))
+
+            async Task<JsonDocument> Read(string path)
             {
-                try
+                using var response = await Get(path);
+                return await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+            }
+
+            if (now >= _discover)
+            {
+                var names = new HashSet<string>();
+                for (int page = 1; ; page++)
                 {
+                    using var repos = await Read($"user/repos?per_page=100&page={page}");
+                    foreach (var item in repos.RootElement.EnumerateArray())
+                        if (GitHubStars.Normalize(item.GetProperty("full_name").GetString()) is { } name) names.Add(name);
+                    if (repos.RootElement.GetArrayLength() < 100) break;
+                }
+                _names = names.ToArray();
+                foreach (var key in _repos.Keys.Except(names).ToArray()) _repos.Remove(key);
+                foreach (var name in _repos.Keys)
+                    _repos[name] = _repos[name] with { Workflows = null };
+                _discover = now.AddHours(1);
+            }
+
+            async Task<Repo> Refresh(string repo, Repo? old)
+            {
+                var path = $"repos/{repo}/actions";
+                var size = overview ? 100 : 10;
+                using var response = await Get($"{path}/runs?per_page={size}&exclude_pull_requests=true", old?.ETag);
+                List<Run> rows;
+                string? tag;
+                if (response.StatusCode == HttpStatusCode.NotModified && old != null)
+                {
+                    rows = old.Runs.Take(size).ToList();
+                    tag = old.ETag;
+                }
+                else
+                {
+                    using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+                    rows = doc.RootElement.GetProperty("workflow_runs").EnumerateArray().Select(r => Parse(repo, r)).ToList();
+                    tag = response.Headers.ETag?.ToString();
+                }
+                var ids = old?.Workflows;
+                if (rows.Count == 100 && ids == null)
+                {
+                    var workflows = new List<long>();
                     for (int page = 1; ; page++)
                     {
-                        var result = await Read($"repos/{run.Repo}/actions/runs/{run.Id}/jobs?per_page=100&page={page}");
-                        var batch = result.GetProperty("jobs");
-                        foreach (var job in batch.EnumerateArray()) jobs.Add(ParseJob(run, job));
+                        using var result = await Read($"{path}/workflows?per_page=100&page={page}");
+                        var batch = result.RootElement.GetProperty("workflows");
+                        workflows.AddRange(batch.EnumerateArray().Select(w => w.GetProperty("id").GetInt64()));
                         if (batch.GetArrayLength() < 100) break;
                     }
+                    ids = workflows.ToArray();
                 }
-                catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+                // A 304 on the first page says nothing about older runs of quiet workflows.
+                if (rows.Count == 100 && ids != null)
                 {
-                    missed++;
+                    var previous = old?.Runs.Skip(100).ToDictionary(r => r.Workflow);
+                    foreach (var id in ids.Except(rows.Select(r => r.Workflow)).ToArray())
+                    {
+                        if (old?.Workflows != null && previous != null && previous.TryGetValue(id, out var saved) && !Active(saved))
+                        {
+                            rows.Add(saved);
+                            continue;
+                        }
+                        if (old?.Workflows != null && response.StatusCode == HttpStatusCode.NotModified &&
+                            previous?.ContainsKey(id) == false) continue;
+                        try
+                        {
+                            using var last = await Read($"{path}/workflows/{id}/runs?per_page=1&exclude_pull_requests=true");
+                            foreach (var r in last.RootElement.GetProperty("workflow_runs").EnumerateArray()) rows.Add(Parse(repo, r));
+                        }
+                        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound) { ids = null; }
+                    }
                 }
+                return new(rows.ToArray(), tag, now.AddSeconds(rows.Any(Active) ? 30 : 180), overview, ids);
             }
-            feed = feed with { Jobs = jobs.OrderByDescending(j => j.Created).ThenByDescending(j => j.JobId).Take(10).ToArray(), UnreadableJobs = missed };
+
+            var next = _discover;
+            var runs = new List<Run>();
+            foreach (var repo in _names)
+            {
+                _repos.TryGetValue(repo, out var entry);
+                if (entry == null || entry.Due <= now || entry.Overview != overview)
+                {
+                    try { _repos[repo] = entry = await Refresh(repo, entry?.Overview == overview ? entry : null); }
+                    catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Conflict)
+                    {
+                        _repos.Remove(repo);
+                        unreadable++;
+                        if (next > now.AddMinutes(3)) next = now.AddMinutes(3);
+                        continue;
+                    }
+                }
+                runs.AddRange(entry.Runs);
+                if (entry.Due < next) next = entry.Due;
+            }
+
+            var feed = Summarize(runs, unreadable, overview);
+            var parents = wantJobs ? feed.Runs.Take(10).ToArray() : [];
+            foreach (var key in _jobs.Keys.Except(parents.Select(r => r.Id)).ToArray()) _jobs.Remove(key);
+            if (wantJobs)
+            {
+                var jobs = new List<Run>();
+                int missed = 0;
+                foreach (var run in parents)
+                {
+                    if (_jobs.TryGetValue(run.Id, out var saved) && saved.Parent == run)
+                    {
+                        jobs.AddRange(saved.Jobs);
+                        continue;
+                    }
+                    _jobs.Remove(run.Id);
+                    try
+                    {
+                        var items = new List<Run>();
+                        for (int page = 1; ; page++)
+                        {
+                            using var result = await Read($"repos/{run.Repo}/actions/runs/{run.Id}/jobs?per_page=100&page={page}");
+                            var batch = result.RootElement.GetProperty("jobs");
+                            foreach (var job in batch.EnumerateArray()) items.Add(ParseJob(run, job));
+                            if (batch.GetArrayLength() < 100) break;
+                        }
+                        jobs.AddRange(items);
+                        if (!Active(run) && !items.Any(Active))
+                            _jobs[run.Id] = (run, LatestJobs(items));
+                    }
+                    catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+                    {
+                        missed++;
+                    }
+                }
+                feed = feed with { Jobs = LatestJobs(jobs), UnreadableJobs = missed };
+            }
+            // Leave room in the shared GitHub API quota for other widgets.
+            return (feed, next < now.AddSeconds(requests * 2) ? now.AddSeconds(requests * 2) : next);
         }
-        var active = feed.Runs.Any(r => r.State is "queued" or "in_progress" or "pending");
-        // Leave room in the shared GitHub API quota for other widgets.
-        return (feed, Math.Max(requests * 2, active ? 30 : 180));
+
+        private static Run[] LatestJobs(List<Run> jobs) =>
+            jobs.OrderByDescending(j => j.Created).ThenByDescending(j => j.JobId).Take(10).ToArray();
     }
 
     internal static Feed Summarize(IEnumerable<Run> runs, int unreadable, bool includeOverview)
