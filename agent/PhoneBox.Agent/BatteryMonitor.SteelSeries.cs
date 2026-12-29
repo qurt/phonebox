@@ -21,6 +21,33 @@ public sealed partial class BatteryMonitor
     /// <summary>SteelSeries GG is asked only when Settings says so.</summary>
     internal bool SteelSeriesEnabled => config?.Get().Batteries.SteelSeries == true;
 
+    // This receiver returned 101 both on and off the charging cable. No charging flag.
+    internal static int? ParseArctis7Battery(ReadOnlySpan<byte> report) =>
+        report is [0x06, 0x18, <= 101, ..] ? Math.Min(100, (int)report[2]) : null;
+
+#if WINDOWS
+    internal static async Task<DeviceBattery?> ReadArctis7(Func<bool> enabled, CancellationToken ct)
+    {
+        var selector = global::Windows.Devices.HumanInterfaceDevice.HidDevice.GetDeviceSelector(0xff43, 0x0202, 0x1038, 0x1260);
+        var devices = await global::Windows.Devices.Enumeration.DeviceInformation.FindAllAsync(selector).AsTask(ct);
+        foreach (var device in devices)
+        {
+            if (!enabled() || ct.IsCancellationRequested) break;
+            using var handle = CreateFileW(device.Id, 0xc0000000, 3, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero);
+            if (handle.IsInvalid || !TryGetHidCaps(handle, out var caps)
+                || caps.InputReportByteLength != 31 || caps.OutputReportByteLength != 31) continue;
+            var request = new byte[31];
+            request[0] = 0x06;
+            request[1] = 0x18;
+            if (!WritePaOverlapped(handle, request, 200)) continue;
+            var (report, _) = ReadPaOverlapped(handle, 31, 300);
+            if (ParseArctis7Battery(report) is { } level)
+                return new DeviceBattery("Arctis 7", level, "headphones", null).IdentifiedBy("steelseries", "arctis7dongle");
+        }
+        return null;
+    }
+#endif
+
     /// <param name="Engine">Lists the devices and answers for each (encryptedAddress).</param>
     /// <param name="Gg">Knows the active loadout (ggEncryptedAddress).</param>
     internal sealed record SteelSeriesPorts(IPEndPoint Engine, IPEndPoint Gg);

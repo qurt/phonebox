@@ -20,7 +20,7 @@ public sealed record DeviceBattery(string Name, int Level, string Kind, bool? Ch
 ///    when turned on in Settings, Corsair and Logitech ones.
 ///  - Windows: SONiX wireless keyboards on their 2.4 GHz dongle (AULA, AJAZZ), when turned on in Settings.
 ///  - Windows: VGN wireless mice on their 2.4 GHz dongle, when turned on in Settings.
-///  - Windows: SteelSeries devices from SteelSeries GG's local API, when turned on in Settings.
+///  - Windows: SteelSeries GG and the Arctis 7 USB receiver, when turned on in Settings.
 ///  - Linux: UPower (BlueZ devices, Logitech receivers, the laptop battery).
 ///  - macOS: ioreg (Magic Mouse / Keyboard / Trackpad) and system_profiler (AirPods and other headphones).
 /// Read every 20 seconds (a minute on macOS, where system_profiler is slow), only while a phone shows the widget.
@@ -273,6 +273,12 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
                             found = await ReadSteelSeries(SteelSeriesCoreProps, _steelSeriesHttp, () => SteelSeriesEnabled, ct);
                         }
                         catch (Exception ex) { log.LogDebug("batteries (steelseries): {Msg}", ex.Message); } // GG isn't running
+                        try
+                        {
+                            if (SteelSeriesEnabled && !found.Any(d => d.Name == "Arctis 7")
+                                && await ReadArctis7(() => SteelSeriesEnabled, ct) is { } headset) found.Add(headset);
+                        }
+                        catch (Exception ex) { log.LogDebug("batteries (Arctis 7): {Msg}", ex.Message); }
                         lock (_publishLock)
                         {
                             // turned off while GG was asked: nothing of it is shown

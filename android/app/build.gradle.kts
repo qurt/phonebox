@@ -29,8 +29,8 @@ android {
         applicationId = "io.github.qurt.phonebox"
         minSdk = 21 // Android 5.0; see CONTRIBUTING.md before changing it
         targetSdk = 36
-        versionCode = 98
-        versionName = "0.13.8.6"
+        versionCode = 99
+        versionName = "0.13.8.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

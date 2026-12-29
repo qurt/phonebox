@@ -7,6 +7,16 @@ namespace PhoneBox.Agent.Tests;
 /// <summary>SteelSeries GG's local API with the answers recorded in #1521. No test asks a real GG.</summary>
 public sealed class SteelSeriesBatteryTests : IDisposable
 {
+    [Fact]
+    public void Arctis7ChecksCommandAndBounds()
+    {
+        Assert.Equal(100, BatteryMonitor.ParseArctis7Battery([6, 24, 101, 0, 0, 0]));
+        Assert.Equal(54, BatteryMonitor.ParseArctis7Battery([6, 24, 54]));
+        Assert.Null(BatteryMonitor.ParseArctis7Battery([6, 24, 255]));
+        Assert.Null(BatteryMonitor.ParseArctis7Battery([6, 23, 54]));
+        Assert.Null(BatteryMonitor.ParseArctis7Battery([6, 24]));
+    }
+
     private const string Core = """{"address":"127.0.0.1:6326","encryptedAddress":"127.0.0.1:6327","ggEncryptedAddress":"127.0.0.1:6328"}""";
     private const string Devices = """
         {"devices":[

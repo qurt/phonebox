@@ -1212,7 +1212,7 @@ public sealed class BatteriesConfig
     /// <summary>Read the batteries of Logitech devices over their USB receiver or cable (Windows; off by default).</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool Logitech { get; set; }
-    /// <summary>Read the batteries of SteelSeries devices from SteelSeries GG's local API (Windows; off by default).</summary>
+    /// <summary>Read the batteries of SteelSeries devices via SteelSeries GG or the Arctis 7 receiver (Windows; off by default).</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool SteelSeries { get; set; }
 }
