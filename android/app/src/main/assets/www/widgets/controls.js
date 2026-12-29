@@ -164,7 +164,8 @@ function meter(value, vertical = false) {
 const meterViews = new Set();
 let levelsTimer = 0, levelsDelay = 100, levelsBusy = false; // one request on its way at a time
 // a meter in a Smart Stack card that is not the one shown sits in an inert card: it counts as hidden
-const meterShown = v => !eInk && !idle() && !nightOn && !dimmed && v.page && pages[curPage]?.id === v.page.id && v.box.isConnected && !v.box.closest('[inert]');
+const meterShown = v => !eInk && !idle() && !nightOn && !dimmed && v.page && pages[curPage]?.id === v.page.id && v.box.isConnected && !v.box.closest('[inert]')
+  && (!v.compactMic || !!v.box.querySelector('.deck-meter[data-level]'));
 export const levelsWanted = () => [...meterViews].some(meterShown);
 function kickLevels() { if (!levelsTimer && !levelsBusy && levelsWanted()) levelsTimer = setTimeout(pollLevels, levelsDelay); }
 async function pollLevels() {
@@ -1507,7 +1508,8 @@ export function registerDeckWidget(type, title, mode = type) {
       const heading = h('div', 'w-title', o.title || en(title));
       heading.hidden = mode === 'remote' && o.hideTitle === true;
       box.append(heading);
-      const meterView = METER_TYPES.has(type) ? { box, page } : null;
+      const compactMic = mode === 'mic' && o.layout === 'compact';
+      const meterView = METER_TYPES.has(type) || compactMic ? { box, page, compactMic } : null;
       if (meterView) meterViews.add(meterView);
       const micToggle = mode === 'mic' && ['mute', 'compact'].includes(o.layout);
       const bigMicRequested = mode === 'mic' && o.layout === 'big';

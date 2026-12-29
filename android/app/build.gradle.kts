@@ -26,11 +26,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "net.oxog.phonebox.deskpanel"
+        applicationId = "io.github.qurt.phonebox"
         minSdk = 21 // Android 5.0; see CONTRIBUTING.md before changing it
         targetSdk = 36
-        versionCode = 93
-        versionName = "0.13.8"
+        versionCode = 94
+        versionName = "0.13.8.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

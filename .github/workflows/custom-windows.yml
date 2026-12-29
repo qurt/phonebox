@@ -1,4 +1,4 @@
-name: PhoneBox Custom Windows
+name: PhoneBox Custom Windows and Android
 on:
   push:
     branches: [custom]
@@ -12,6 +12,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  android:
+    if: github.repository == 'qurt/phonebox' && github.ref == 'refs/heads/custom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - name: Build Android panel
+        working-directory: android
+        run: bash gradlew assembleGithubRelease --console=plain
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: PhoneBox-custom-android-${{ github.sha }}
+          path: android/app/build/outputs/apk/github/release/app-github-release.apk
+          if-no-files-found: error
+          retention-days: 30
   windows:
     if: github.repository == 'qurt/phonebox' && github.ref == 'refs/heads/custom'
     permissions:
