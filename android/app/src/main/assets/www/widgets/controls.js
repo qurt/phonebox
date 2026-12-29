@@ -225,6 +225,8 @@ const microphoneInputs = (devices, device) =>
   devices.filter(d => d.direction === 'input' && (device ? d.id === device : d.default));
 
 function microphoneMuteView(box, heading, options) {
+  const compact = options.layout === 'compact';
+  const signal = compact ? meter(0) : null;
   let input = null;
   let working = false;
   let awaitingReading = false;
@@ -233,8 +235,13 @@ function microphoneMuteView(box, heading, options) {
   const setInput = next => {
     input = next?.canControl !== false && typeof next?.muted === 'boolean' ? next : null;
     const state = input ? t(input.muted ? 'w.microphoneMuted' : 'w.microphoneUnmuted') : t('w.unavailable');
-    const name = options.title || input?.name || title;
-    caption.textContent = state;
+    const name = compact ? next?.name || t('w.unavailable') : options.title || input?.name || title;
+    if (compact) {
+      caption.textContent = name;
+      if (next && !next.muted) signal.dataset.level = 'd:' + next.id;
+      else delete signal.dataset.level;
+      showLevel(signal, next && !next.muted ? next.peak : 0);
+    } else caption.textContent = state;
     const nextFace = input && !input.muted ? 'mic' : 'mic-off';
     if (face !== nextFace) { glyph.replaceChildren(icon(nextFace)); face = nextFace; }
     toggle.setAttribute('aria-label', t('w.mute') + ' · ' + name);
@@ -259,9 +266,15 @@ function microphoneMuteView(box, heading, options) {
     }
   }, '', () => working || awaitingReading || !input);
   toggle.classList.add('deck-mic-mute-toggle');
-  if (options.title) toggle.append(h('span', 'deck-mic-mute-title', options.title));
-  toggle.append(glyph, caption);
-  box.classList.add('deck-mic-mute-only');
+  if (compact) {
+    box.classList.add('deck-mic-compact');
+    box.append(h('div', 'deck-mic-info', caption, signal));
+    toggle.append(glyph);
+  } else {
+    if (options.title) toggle.append(h('span', 'deck-mic-mute-title', options.title));
+    toggle.append(glyph, caption);
+    box.classList.add('deck-mic-mute-only');
+  }
   heading.remove();
   box.append(toggle);
   setInput(null);
@@ -1496,7 +1509,7 @@ export function registerDeckWidget(type, title, mode = type) {
       box.append(heading);
       const meterView = METER_TYPES.has(type) ? { box, page } : null;
       if (meterView) meterViews.add(meterView);
-      const muteOnly = mode === 'mic' && o.layout === 'mute';
+      const micToggle = mode === 'mic' && ['mute', 'compact'].includes(o.layout);
       const bigMicRequested = mode === 'mic' && o.layout === 'big';
       const bigMic = bigMicRequested && supportsVerticalRange();
       const audioOptions = bigMicRequested && !bigMic ? { ...o, layout: 'classic' } : o;
@@ -1506,7 +1519,7 @@ export function registerDeckWidget(type, title, mode = type) {
         if ((at.w >= 5 && at.h === 2) || (at.w >= 7 && at.h >= 3)) box.classList.add('deck-mic-big-value-left');
       }
       let render = null, component = null, alive = true, loading = false;
-      if (muteOnly) render = microphoneMuteView(box, heading, o);
+      if (micToggle) render = microphoneMuteView(box, heading, o);
       else if (['apps', 'app', 'mic', 'output', 'balance', 'meter'].includes(mode))
         render = audioView(box, audioOptions, mode, `${page.id}/${w.id}`);
       else if (mode === 'equalizer') render = equalizerView(box, o);
@@ -1573,8 +1586,8 @@ export function registerDeckWidget(type, title, mode = type) {
           if (loading || !alive || (!render && !component)) return;
           loading = true;
           const stamp = epoch;
-          try { const data = await deckState(false, !!meterView && meterShown(meterView)); /* a neighbour or dimmed page asks for no levels */ if (alive && (!muteOnly || stamp === epoch)) { render?.(data, stamp === epoch); component?.render(data); box.classList.remove('deck-offline'); if (meterView) kickLevels(); } }
-          catch (_) { if (alive && (!muteOnly || stamp === epoch)) { if (muteOnly) render({}); else box.classList.add('deck-offline'); } }
+          try { const data = await deckState(false, !!meterView && meterShown(meterView)); /* a neighbour or dimmed page asks for no levels */ if (alive && (!micToggle || stamp === epoch)) { render?.(data, stamp === epoch); component?.render(data); box.classList.remove('deck-offline'); if (meterView) kickLevels(); } }
+          catch (_) { if (alive && (!micToggle || stamp === epoch)) { if (micToggle) render({}); else box.classList.add('deck-offline'); } }
           finally { loading = false; }
         },
         destroy() { alive = false; component?.destroy(); render?.stop?.(); if (meterView) meterViews.delete(meterView); },

@@ -67,6 +67,24 @@ test('application mixer shows only the ticked applications, and one saved as tex
   expect(await sliders([])).toEqual(['Spotify volume', 'Browser volume']);
 });
 
+test('compact microphone fits 6×1 and tracks the selected input', async ({ page }) => {
+  await show(page, 'microphone', { layout: 'compact', title: 'Hidden' }, { w: 6, h: 1 });
+  const tile = page.locator('.w-microphone');
+  const toggle = tile.getByRole('button', { name: 'Mute · Desk microphone' });
+  const meter = tile.locator('.deck-meter');
+  await expect(tile.locator('.w-title, input')).toHaveCount(0);
+  await expect(tile.getByText('Desk microphone', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(toggle.locator('svg')).toBeInViewport({ ratio: 1 });
+  await expect(meter).toBeInViewport({ ratio: 1 });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(meter).toHaveAttribute('data-level', 'd:mic');
+  await tile.screenshot({ path: '../../.temp_files/microphone-compact.png' });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(meter).not.toHaveAttribute('data-level', 'd:mic');
+});
+
 test('mute-only microphone fits a 2×2 tile and follows the input mute state', async ({ page }) => {
   await show(page, 'microphone', { layout: 'mute' }, { w: 2, h: 2 });
   const tile = page.locator('.w-microphone');
@@ -127,6 +145,10 @@ test('the Pages editor finds the microphone by searching for mute only', async (
   await expect(layout).toHaveValue('classic');
   await layout.selectOption({ label: 'Mute only' });
   await expect(layout).toHaveValue('mute');
+  await layout.selectOption('compact');
+  await expect(layout).toHaveValue('compact');
+  await expect(page.locator('[data-inspector-field="place:w"]')).toHaveValue('6');
+  await expect(page.locator('[data-inspector-field="place:h"]')).toHaveValue('1');
 });
 
 for (const layout of ['classic', 'big']) {

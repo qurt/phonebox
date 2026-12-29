@@ -2990,7 +2990,29 @@ function defaultOptions(type) {
   }
   return options;
 }
-function setWOpt(w, key, val) { w.options = { ...(w.options || {}), [key]: val }; changed(); renderCanvas(); }
+function setWOpt(w, key, val) {
+  const micLayout = w.type === 'microphone' && key === 'layout';
+  if (micLayout) {
+    const p = curPage();
+    const plan = uprightOn() && !ownUpright(p) ? uprightPlan(p) : null;
+    const at = plan ? plan.get(w) : place(w);
+    if (at && (val === 'compact' || at.h === 1)) {
+      const width = val === 'compact' ? 6 : at.w;
+      const height = val === 'compact' ? 1 : 2;
+      if (at.x + width > gridCols() || at.y + height > gridRows() ||
+          overlaps(p, w, at.x, at.y, width, height, plan ? o => plan.get(o) : place)) {
+        toast(t('s.js.doesNotFit'), true);
+        renderInspector();
+        return;
+      }
+      if (plan) applyUpright(p, plan);
+      Object.assign(at, { w: width, h: height });
+    }
+  }
+  w.options = { ...(w.options || {}), [key]: val };
+  changed(); renderCanvas();
+  if (micLayout) renderInspector();
+}
 
 function getStackItems(w, o) {
   const raw = optVal(w, o);
