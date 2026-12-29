@@ -28,16 +28,31 @@ jobs:
       - name: Build Android panel
         working-directory: android
         run: bash gradlew assembleGithubRelease --console=plain
+      - name: Sign and verify Android package
+        env:
+          KEY: ${{ secrets.CUSTOM_ANDROID_PFX }}
+          PASS: ${{ secrets.CUSTOM_ANDROID_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/custom.pfx"' EXIT
+          printf %s "$KEY" | base64 -d > "$RUNNER_TEMP/custom.pfx"
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" sign --ks "$RUNNER_TEMP/custom.pfx" --ks-type PKCS12 --ks-pass env:PASS --key-pass env:PASS --out panel.apk android/app/build/outputs/apk/github/release/app-github-release.apk
+          "$tools" verify --verbose --print-certs panel.apk
+          "$(dirname "$tools")/aapt" dump badging panel.apk > badging.txt
+          grep "^package: name='io.github.qurt.phonebox'" badging.txt
+          sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" badging.txt > android-version.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: PhoneBox-custom-android-${{ github.sha }}
-          path: android/app/build/outputs/apk/github/release/app-github-release.apk
+          path: |
+            panel.apk
+            android-version.txt
           if-no-files-found: error
           retention-days: 30
   windows:
     if: github.repository == 'qurt/phonebox' && github.ref == 'refs/heads/custom'
-    permissions:
-      contents: write
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -49,6 +64,19 @@ jobs:
           dotnet-version: 10.0.x
       - name: Publish standalone Windows agent
         run: dotnet publish agent/PhoneBox.Agent -c Release -f net10.0-windows10.0.19041.0 -r win-x64 --self-contained true -p:PublishSingleFile=true -o out
+      - name: Sign Windows executable
+        env:
+          KEY: ${{ secrets.CUSTOM_WINDOWS_PFX }}
+          PASS: ${{ secrets.CUSTOM_WINDOWS_PASSWORD }}
+        run: |
+          $file = Join-Path $env:RUNNER_TEMP custom.pfx
+          try {
+            [IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($env:KEY))
+            $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+            & $tool.FullName sign /fd SHA256 /f $file /p $env:PASS out/PhoneBoxAgent.exe
+            if ($LASTEXITCODE) { throw 'Signing failed' }
+            if (!(Get-AuthenticodeSignature out/PhoneBoxAgent.exe).SignerCertificate) { throw 'Missing signature' }
+          } finally { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PhoneBox-custom-win-x64-${{ github.sha }}
@@ -57,13 +85,28 @@ jobs:
             !out/*.pdb
           if-no-files-found: error
           retention-days: 30
-      - name: Publish only a newer Windows version
+  release:
+    needs: [windows, android]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: PhoneBox-custom-win-x64-${{ github.sha }}
+          path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: PhoneBox-custom-android-${{ github.sha }}
+      - name: Publish only a newer version
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           $ErrorActionPreference = 'Stop'
           $v = (Get-Item out/PhoneBoxAgent.exe).VersionInfo.ProductVersion.Split('+')[0]
+          if ((Get-Content android-version.txt -Raw).Trim() -ne $v) { throw 'Android and Windows version mismatch' }
           if ($v -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw "Expected a four-part version, got $v" }
           $releases = gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName
           if ($LASTEXITCODE) { throw 'Cannot read releases' }
@@ -81,6 +124,7 @@ jobs:
           try {
             if (!$archive.GetEntry('PhoneBoxAgent.exe')) { throw 'Missing agent in archive root' }
           } finally { $archive.Dispose() }
-          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $zip" | Set-Content $sums -Encoding ascii
-          gh release create "v$v" $zip $sums --target $env:GITHUB_SHA --latest --title "PhoneBox Custom $v (Windows x64)" --notes "Windows x64 agent from qurt/phonebox, branch custom. Includes the Compact microphone layout. Android APK not included."
+          $apk = "PhoneBox-$v.apk"
+          Rename-Item panel.apk $apk
+          $zip,$apk | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant())  $_" } | Set-Content $sums -Encoding ascii
+          gh release create "v$v" $zip $apk $sums --target $env:GITHUB_SHA --latest --title "PhoneBox Custom $v" --notes "Windows x64 agent and Android panel (io.github.qurt.phonebox). Custom uses its own USB pairing and installs alongside the original app. Windows executable signed with a self-signed certificate."

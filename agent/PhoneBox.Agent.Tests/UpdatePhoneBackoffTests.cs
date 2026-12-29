@@ -305,7 +305,7 @@ public class UpdatePhoneBackoffTests
         var rig = new Rig();
         rig.Plug("SERA");
         rig.MissingApp("SERA");
-        rig.Dumpsys("Unable to find package net.oxog.phonebox.deskpanel");
+        rig.Dumpsys("Unable to find package io.github.qurt.phonebox");
         return rig;
     }
 
@@ -344,7 +344,7 @@ public class UpdatePhoneBackoffTests
     {
         // "pm path" (user 0 only) said missing, but "dumpsys" says the user on the screen (0 here) has it
         using var rig = MissingPhone();
-        rig.Dumpsys("Package [net.oxog.phonebox.deskpanel] (x):\n  versionName=0.0.1\n  User 0: installed=true\n");
+        rig.Dumpsys("Package [io.github.qurt.phonebox] (x):\n  versionName=0.0.1\n  User 0: installed=true\n");
 
         Assert.Null(await rig.Svc.InstallAppAsync());
         Assert.Empty(rig.Installs());
