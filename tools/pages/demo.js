@@ -1407,6 +1407,14 @@
         ],
       } });
     }
+    if (path === '/api/github-ci') {
+      const runs = ['success', 'failure', 'in_progress', 'cancelled'].map((state, i) => ({
+        repo: i === 2 ? 'demo/web' : 'demo/api', name: i === 1 ? 'Deploy' : 'Build',
+        workflow: i === 1 ? 2 : 1, branch: i === 3 ? 'develop' : 'main',
+        id: 100 - i, state, created: now() - (i + 1) * 60000,
+      }));
+      return json({ state: 'ok', runs });
+    }
     // GitHub stars: the counts the agent would read for the repositories the GitHub stars widgets list, made up from
     // each name (never a request). A name with "missing" is not found, one with "new" has no earlier count yet.
     if (path === '/api/github-stars') {

@@ -234,6 +234,7 @@ AddMonitor<KlipperMonitor>(builder.Services);
 AddMonitor<LightsMonitor>(builder.Services);
 AddMonitor<HueMonitor>(builder.Services);
 AddMonitor<OpenRgbMonitor>(builder.Services);
+AddMonitor<GitHubCi>(builder.Services);
 AddMonitor<GitHubStars>(builder.Services);
 AddMonitor<BambuMonitor>(builder.Services);
 builder.Services.AddSingleton<BambuCamera>();
@@ -1313,6 +1314,7 @@ app.MapPost("/api/lights/test", async (ElgatoLight body, LightsMonitor lights, C
 app.MapGet("/api/lights/hue", (HueMonitor hue) => Results.Json(hue.Pairing()));
 app.MapPost("/api/lights/hue", async (string? host, HueMonitor hue, CancellationToken ct) => Results.Json(await hue.Pair(host, ct)));
 app.MapDelete("/api/lights/hue", async (HueMonitor hue, CancellationToken ct) => { await hue.Disconnect(ct); return Results.Json(hue.Pairing()); });
+app.MapGet("/api/github-ci", (GitHubCi ci) => Results.Json(ci.Snapshot()));
 // GitHub stars widget: each listed repository's star count and its changes, read from api.github.com only while a widget
 // on an enabled page lists it
 app.MapGet("/api/github-stars", (GitHubStars stars, ConfigStore cfg) =>

@@ -4888,3 +4888,19 @@ body.card-edit .grid > .w { overflow: visible; }
 #minBtn:active { opacity: .95; transform: scale(.92); }
 #minBtn .ico { width: 14px; height: 14px; }
 body.controls-top #minBtn { bottom: auto; top: max(28px, calc(env(safe-area-inset-top, 0px) + 26px)); }
+
+.w-github-ci { padding: 9px 12px; display: flex; flex-direction: column; gap: 5px; }
+.ci-tabs { display: flex; gap: 4px; }
+.ci-tabs button, .ci-filter { background: transparent; color: inherit; border: 1px solid currentColor; border-radius: 6px; padding: 5px; font-size: 13px; min-width: 0; }
+.ci-tabs button { flex: 1; opacity: .7; }
+.ci-tabs button[aria-pressed=true] { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); font-weight: bold; }
+.ci-summary { white-space: pre-wrap; font-size: 12px; }
+.ci-list { overflow-y: auto; min-height: 0; touch-action: pan-y; }
+.ci-row { display: block; padding: 6px 0; text-decoration: none; color: inherit; font-size: 11px; }
+.ci-row .gs-head + .gs-head { opacity: .8; margin-top: 3px; }
+.ci-state[data-rank="0"] { color: #ff6969; }
+.ci-state[data-rank="1"] { color: #eab442; }
+.ci-state[data-rank="3"] { color: #3ac48a; }
+body[data-theme="white"] .ci-state[data-rank="0"] { color: #b42318; }
+body[data-theme="white"] .ci-state[data-rank="1"] { color: #865500; }
+body[data-theme="white"] .ci-state[data-rank="3"] { color: #067345; }

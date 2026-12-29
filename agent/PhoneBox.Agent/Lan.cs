@@ -234,6 +234,7 @@ public static class Lan
         // the Klipper printer widget: the printers' names, connection states and print states (read-only; /api/klipper/test stays local)
         || path == "/api/klipper"
         // the GitHub stars widget: repository names, star counts and their changes (read-only)
+        || path == "/api/github-ci"
         || path == "/api/github-stars"
         // the Bambu printer widget: the printers' names, connection states and reports (read-only; /api/bambu/test stays local)
         || path == "/api/bambu"

@@ -920,6 +920,18 @@ The widget combines results and labels rows by host when more than one is select
 own host. When no enabled page widget or rule uses GitHub, **Settings › General › GitHub** shows **Find hosts** to
 discover or refresh hosts on demand.
 
+### GitHub CI Monitor
+
+Sign in with `gh auth login --hostname github.com` on the computer and add **GitHub CI Monitor** under **AI & code**.
+All paired panels with access to this feed can see repository, branch and workflow names, including private and
+organization repositories readable by this account. The agent polls only when the widget is on an enabled page.
+
+**Overview** starts with the latest run of each workflow across branches, failures first. **Activity** shows the
+100 latest runs across repositories, newest first. Tap a tab to switch or set **Initial view** in the editor.
+Filter the displayed results by repository or branch. Tap a run for its GitHub page. While visible, the widget
+shows a toast on a new failure. The agent normally checks every three minutes, every 30 seconds during builds,
+and less frequently for large accounts. An unavailable count indicates repositories GitHub refused to return.
+
 ### GitHub stars
 
 The **GitHub stars** widget shows the star counts of public GitHub repositories. List them in the widget's options, one
