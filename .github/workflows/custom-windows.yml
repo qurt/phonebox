@@ -53,7 +53,12 @@ jobs:
           }
           $zip = "PhoneBoxAgent-$v-win-x64.zip"
           $sums = "SHA256SUMS-$v.txt"
-          Get-ChildItem out -File -Exclude *.pdb | Compress-Archive -DestinationPath $zip
+          $files = Get-ChildItem out/* -File -Exclude *.pdb
+          Compress-Archive -LiteralPath $files.FullName -DestinationPath $zip
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip).Path)
+          try {
+            if (!$archive.GetEntry('PhoneBoxAgent.exe')) { throw 'Missing agent in archive root' }
+          } finally { $archive.Dispose() }
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $zip" | Set-Content $sums -Encoding ascii
           gh release create "v$v" $zip $sums --target $env:GITHUB_SHA --latest --title "PhoneBox Custom $v (Windows x64)" --notes "Windows x64 agent from qurt/phonebox, branch custom. Includes the Compact microphone layout. Android APK not included."
