@@ -5,8 +5,8 @@ namespace PhoneBox.Agent;
 
 public sealed class GitHubCi(ConfigStore config) : BackgroundService
 {
-    public sealed record Run(string Repo, long Workflow, long Id, string Name, string Branch, string State, long Created);
-    public sealed record Feed(string State, Run[] Runs, int Unreadable = 0);
+    public sealed record Run(string Repo, long Workflow, long Id, string Name, string Branch, string State, long Created, long Number, long? JobId = null);
+    public sealed record Feed(string State, Run[] Runs, int Unreadable = 0, Run[]? Jobs = null, int UnreadableJobs = 0);
     private volatile Feed _feed = new("loading", []);
     private bool Enabled => config.Get().Widgets(enabledPagesOnly: true).Any(w => w.Type == "github-ci");
     public Feed Snapshot() => Enabled ? _feed : new("off", []);
@@ -16,7 +16,18 @@ public sealed class GitHubCi(ConfigStore config) : BackgroundService
         r.GetProperty("name").GetString() ?? r.GetProperty("path").GetString() ?? "Workflow",
         r.GetProperty("head_branch").GetString() ?? "",
         r.GetProperty("conclusion").GetString() ?? r.GetProperty("status").GetString() ?? "unknown",
-        r.GetProperty("created_at").GetDateTimeOffset().ToUnixTimeMilliseconds());
+        r.GetProperty("created_at").GetDateTimeOffset().ToUnixTimeMilliseconds(), r.GetProperty("run_number").GetInt64());
+
+    internal static Run ParseJob(Run run, JsonElement job) => run with
+    {
+        JobId = job.GetProperty("id").GetInt64(),
+        Name = job.GetProperty("name").GetString() ?? run.Name,
+        State = job.GetProperty("conclusion").GetString() ?? job.GetProperty("status").GetString() ?? "unknown",
+        Created = job.TryGetProperty("created_at", out var time) && time.ValueKind == JsonValueKind.String
+            ? time.GetDateTimeOffset().ToUnixTimeMilliseconds()
+            : job.GetProperty("started_at").ValueKind == JsonValueKind.String
+                ? job.GetProperty("started_at").GetDateTimeOffset().ToUnixTimeMilliseconds() : run.Created
+    };
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -60,6 +71,9 @@ public sealed class GitHubCi(ConfigStore config) : BackgroundService
 
     private async Task<(Feed, int)> Poll(HttpClient http, CancellationToken ct)
     {
+        var modes = config.Get().Widgets(enabledPagesOnly: true).Where(w => w.Type == "github-ci")
+            .Select(w => w.Str("mode")).ToArray();
+        bool overview = modes.Any(m => m is not ("activity" or "jobs"));
         var runs = new List<Run>();
         int unreadable = 0, requests = 0;
         async Task<JsonElement> Read(string path)
@@ -85,7 +99,7 @@ public sealed class GitHubCi(ConfigStore config) : BackgroundService
                 var path = $"repos/{repo}/actions";
                 try
                 {
-                    var recent = (await Read($"{path}/runs?per_page=100")).GetProperty("workflow_runs");
+                    var recent = (await Read($"{path}/runs?per_page={(overview ? 100 : 10)}")).GetProperty("workflow_runs");
                     var seen = new HashSet<long>();
                     foreach (var r in recent.EnumerateArray())
                     {
@@ -115,16 +129,40 @@ public sealed class GitHubCi(ConfigStore config) : BackgroundService
             }
             if (repos.GetArrayLength() < 100) break;
         }
-        var feed = Summarize(runs, unreadable);
+        var feed = Summarize(runs, unreadable, overview);
+        if (modes.Contains("jobs"))
+        {
+            var jobs = new List<Run>();
+            int missed = 0;
+            // shortcut: inspect the ten latest runs, widen the window if older runs need late jobs.
+            foreach (var run in feed.Runs.Take(10))
+            {
+                try
+                {
+                    for (int page = 1; ; page++)
+                    {
+                        var result = await Read($"repos/{run.Repo}/actions/runs/{run.Id}/jobs?per_page=100&page={page}");
+                        var batch = result.GetProperty("jobs");
+                        foreach (var job in batch.EnumerateArray()) jobs.Add(ParseJob(run, job));
+                        if (batch.GetArrayLength() < 100) break;
+                    }
+                }
+                catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+                {
+                    missed++;
+                }
+            }
+            feed = feed with { Jobs = jobs.OrderByDescending(j => j.Created).ThenByDescending(j => j.JobId).Take(10).ToArray(), UnreadableJobs = missed };
+        }
         var active = feed.Runs.Any(r => r.State is "queued" or "in_progress" or "pending");
         // Leave room in the shared GitHub API quota for other widgets.
         return (feed, Math.Max(requests * 2, active ? 30 : 180));
     }
 
-    internal static Feed Summarize(IEnumerable<Run> runs, int unreadable)
+    internal static Feed Summarize(IEnumerable<Run> runs, int unreadable, bool includeOverview)
     {
         var sorted = runs.OrderByDescending(r => r.Created).ThenByDescending(r => r.Id).DistinctBy(r => r.Id).ToArray();
-        var overview = sorted.DistinctBy(r => (r.Repo, r.Workflow));
-        return new("ok", sorted.Take(100).Union(overview).ToArray(), unreadable);
+        var overview = includeOverview ? sorted.DistinctBy(r => (r.Repo, r.Workflow)) : [];
+        return new("ok", sorted.Take(10).Union(overview).ToArray(), unreadable);
     }
 }

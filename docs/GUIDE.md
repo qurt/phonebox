@@ -926,9 +926,9 @@ Sign in with `gh auth login --hostname github.com` on the computer and add **Git
 All paired panels with access to this feed can see repository, branch and workflow names, including private and
 organization repositories readable by this account. The agent polls only when the widget is on an enabled page.
 
-**Overview** starts with the latest run of each workflow across branches, failures first. **Activity** shows the
-100 latest runs across repositories, newest first. Tap a tab to switch or set **Initial view** in the editor.
-Filter the displayed results by repository or branch. Tap a run for its GitHub page. While visible, the widget
+Choose **View** in the widget settings. **Overview** (default) shows the latest run per workflow across branches,
+failures first. **Activity** lists the ten latest runs by workflow name. **Activity Jobs** lists the ten newest
+jobs from those ten runs. Only this view requests job details from GitHub. Tap a row to open its run or job on GitHub. While visible, the widget
 shows a toast on a new failure. The agent normally checks every three minutes, every 30 seconds during builds,
 and less frequently for large accounts. An unavailable count indicates repositories GitHub refused to return.
 

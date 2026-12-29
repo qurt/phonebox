@@ -12,51 +12,53 @@ W['github-ci'] = {
   needs: ['tick'],
   create(box, { o }) {
     const ru = LOCALE.startsWith('ru');
-    let activity = o.mode === 'activity', feed, offline = false;
-    const overview = h('button', '', 'Overview'), history = h('button', '', 'Activity');
-    const filter = h('input', 'ci-filter');
-    filter.placeholder = ru ? 'Репозиторий или ветка' : 'Repository or branch';
-    filter.setAttribute('aria-label', filter.placeholder);
-    const summary = h('div', 'ci-summary'), list = h('div', 'ci-list');
-    box.append(h('div', 'w-title', 'GitHub CI'), h('div', 'ci-tabs', overview, history), filter, summary, list);
+    const jobs = o.mode === 'jobs', overview = !jobs && o.mode !== 'activity';
+    const labels = ru ? {
+      success: 'Успех', failure: 'Ошибка', in_progress: 'В работе', queued: 'В очереди',
+      waiting: 'Ожидание', cancelled: 'Отменено', skipped: 'Пропущено', timed_out: 'Тайм-аут',
+      pending: 'Ожидание', action_required: 'Нужно действие', startup_failure: 'Ошибка запуска',
+    } : {};
+    let feed, offline = false;
+    const notice = h('span', 'w-sum');
+    const list = h('div', 's-list s-rows');
+    box.append(h('div', 'w-head', h('span', 's-label', 'GitHub CI'), notice), list);
 
     function render() {
-      overview.setAttribute('aria-pressed', String(!activity));
-      history.setAttribute('aria-pressed', String(activity));
-      const query = filter.value.trim().toLowerCase();
       const runs = feed?.runs || [];
       const seen = new Set();
-      const visible = activity ? runs.slice(0, 100) : runs.filter(r => {
+      const rows = !overview ? (jobs ? feed?.jobs || [] : runs).slice(0, 10) : runs.filter(r => {
         const key = r.repo + '/' + r.workflow;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
       }).sort((a, b) => rank(a.state) - rank(b.state));
-      const rows = visible.filter(r => (r.repo + ' ' + r.branch).toLowerCase().includes(query));
-      const counts = [0, 0, 0, 0];
-      for (const r of rows) counts[rank(r.state)]++;
       let message = '';
       if (offline || feed?.state === 'failed') message = t('w.unavailable');
       else if (feed?.state === 'signedOut') message = ru ? 'На ПК выполните gh auth login' : 'Run gh auth login on the PC';
-      else if (feed?.state === 'loading' || !feed) message = t('w.loading');
+      else if (!feed || feed.state === 'loading' || (jobs && !feed.jobs)) message = t('w.loading');
       else if (feed.unreadable) message = (ru ? 'Недоступно репозиториев: ' : 'Unavailable repos: ') + feed.unreadable;
-      summary.textContent = message || (rows.length ? '✓ ' + counts[3] + '     ✕ ' + counts[0] + '     ◷ ' + counts[1] + '     – ' + counts[2] : ru ? 'Нет запусков' : 'No runs');
+      else if (jobs && feed.unreadableJobs) message = ru ? 'Часть заданий недоступна' : 'Some jobs unavailable';
+      notice.textContent = rows.length ? message : '';
+      if (!rows.length) {
+        list.replaceChildren(h('div', 'empty', message || (ru ? 'Нет записей' : 'No entries')));
+        return;
+      }
       const scroll = list.scrollTop;
       list.replaceChildren(...rows.map(r => {
-        const status = h('span', 'ci-state', ['✕ ', '◷ ', '– ', '✓ '][rank(r.state)] + r.state.replace(/_/g, ' '));
-        status.dataset.rank = rank(r.state);
-        const row = h('a', 'ci-row', h('div', 'gs-head', h('strong', 'gs-name', r.repo), status),
-          h('div', 'gs-head', h('span', 'gs-name', [r.name, r.branch].filter(Boolean).join(' · ')), ago(r.created)));
-        row.href = 'https://github.com/' + r.repo + '/actions/runs/' + r.id;
+        const status = labels[r.state] || r.state.replace(/_/g, ' ');
+        const detail = [overview ? r.name : r.repo, r.branch, !overview && r.number && '#' + r.number].filter(Boolean).join(' · ');
+        const row = h('a', 'sess ' + ['waiting', 'busy', 'unknown', 'completed'][rank(r.state)],
+          h('span', 'st'), h('span', 'sess-main',
+            h('span', 'nm', overview ? r.repo : r.name),
+            h('span', 'sess-meta', h('span', 'ci-detail', detail), ' · ' + status)),
+          h('span', 'ds', ago(r.created)));
+        row.href = 'https://github.com/' + r.repo + '/actions/runs/' + r.id + (r.jobId ? '/job/' + r.jobId : '');
         row.target = '_blank';
         row.rel = 'noopener noreferrer';
         return row;
       }));
       list.scrollTop = scroll;
     }
-    overview.onclick = () => { activity = false; list.scrollTop = 0; render(); };
-    history.onclick = () => { activity = true; list.scrollTop = 0; render(); };
-    filter.oninput = () => { list.scrollTop = 0; render(); };
     const tick = every(15000, async () => {
       try {
         const next = await api('/github-ci', 'GET', 8000);

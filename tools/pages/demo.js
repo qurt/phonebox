@@ -1408,12 +1408,16 @@
       } });
     }
     if (path === '/api/github-ci') {
-      const runs = ['success', 'failure', 'in_progress', 'cancelled'].map((state, i) => ({
+      const runs = Array.from({ length: 11 }, (_, i) => ({
         repo: i === 2 ? 'demo/web' : 'demo/api', name: i === 1 ? 'Deploy' : 'Build',
         workflow: i === 1 ? 2 : 1, branch: i === 3 ? 'develop' : 'main',
-        id: 100 - i, state, created: now() - (i + 1) * 60000,
+        id: 100 - i, number: 42 - i, created: now() - (i + 1) * 60000,
+        state: ['success', 'failure', 'in_progress', 'cancelled'][i] || 'success',
       }));
-      return json({ state: 'ok', runs });
+      const jobs = runs.flatMap(r => ['android', 'windows'].map((name, i) => ({
+        ...r, name, jobId: r.id * 10 + i,
+      }))).slice(0, 10);
+      return json({ state: 'ok', runs, jobs });
     }
     // GitHub stars: the counts the agent would read for the repositories the GitHub stars widgets list, made up from
     // each name (never a request). A name with "missing" is not found, one with "new" has no earlier count yet.
