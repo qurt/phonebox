@@ -5,6 +5,15 @@ using Xunit;
 public sealed class ClashMonitorTests
 {
     [Fact]
+    public void PhoneCanReadOnlyTheExactClashRoute()
+    {
+        Assert.True(Lan.AllowedOverLan("/api/clash"));
+        Assert.True(UsbLink.Allowed("GET", "/api/clash"));
+        Assert.False(Lan.AllowedOverLan("/api/clash/configs"));
+        Assert.False(Lan.AllowedOverLan("/api/clash-other"));
+    }
+
+    [Fact]
     public void ReadsOnlyNonemptySelectorsInStableOrder()
     {
         using var config = JsonDocument.Parse("""{"mode":"Rule","tun":{"enable":true}}""");
