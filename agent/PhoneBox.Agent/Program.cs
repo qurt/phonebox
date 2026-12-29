@@ -552,7 +552,9 @@ app.MapPost("/api/pair/start", (ConfigStore cfg, PairingCodes codes) =>
     var hosts = Lan.Addresses(lan.ExtraHosts);
     var fingerprint = Lan.Fingerprint(lanCert);
     var link = PairingCodes.Link(Environment.MachineName, fingerprint, lanCfg.Port, hosts, code);
-    var apk = $"https://github.com/ersinkoc/phonebox/releases/download/v{AppPaths.Version}/PhoneBox-{AppPaths.Version}.apk";
+    // The fourth version component belongs to the Windows fork, not the Android pairing download.
+    var androidVersion = string.Join(".", AppPaths.Version.Split('.').Take(3));
+    var apk = $"https://github.com/ersinkoc/phonebox/releases/download/v{androidVersion}/PhoneBox-{androidVersion}.apk";
     return Results.Json(new
     {
         enabled = true,
