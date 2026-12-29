@@ -7,7 +7,7 @@ using Microsoft.Data.Sqlite;
 namespace PhoneBox.Agent;
 
 /// <param name="Status">busy | waiting | shell | idle</param>
-/// <param name="Title">The chat's title: carried only while the user shares session titles — Claude Code's own setting, "Show OpenCode session titles" for OpenCode, or "Show Antigravity chat titles on the phone" for Antigravity.</param>
+/// <param name="Title">The chat title, when available and allowed by the provider's sharing settings.</param>
 /// <param name="Heartbeat">The timestamp the tool's own freshness is judged on (WorkBuddy's lastHeartbeat).
 /// Distinct from <see cref="AgentSession.Since"/>: a status-change time is not a heartbeat. Null for
 /// tools that report no heartbeat, so a stale badge keyed on this never fires for them.</param>
@@ -82,6 +82,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     private volatile Published _pub = new([], new Dictionary<string, string>());
     // per sessions root: ~/.codex's and each extra Codex home's
     private readonly ConcurrentDictionary<string, CodexDiscovery> _codexDiscovery = new();
+    private readonly ConcurrentDictionary<string, (DateTime Written, long Length, Dictionary<Guid, string?> Titles)> _codexTitles = new();
     /// <summary>The rollout files of a Codex root found recently, and each file's size and last activity as of this scan.</summary>
     private sealed record CodexDiscovery(long Next, string[] Files, Dictionary<string, (long Length, DateTime Active)> Seen);
     // per projects root: the Windows one and, with WSL watching on, each running distro's
@@ -1438,9 +1439,37 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         foreach (var gone in _codexDiscovery.Keys.Where(r => !roots.Contains(r)).ToList())
         {
             if (!_codexDiscovery.TryRemove(gone, out var d)) continue;
+            _codexTitles.TryRemove(gone, out _);
             foreach (var path in d.Files) { _codexDetails.TryRemove(path, out _); _codexMetadata.TryRemove(path, out _); }
         }
         return list;
+    }
+
+    private Dictionary<Guid, string?> ReadCodexTitles(string root)
+    {
+        try
+        {
+            var index = new FileInfo(Path.Combine(root, "..", "session_index.jsonl"));
+            if (!index.Exists) { _codexTitles.TryRemove(root, out _); return []; }
+            if (_codexTitles.TryGetValue(root, out var cached) && cached.Written == index.LastWriteTimeUtc
+                && cached.Length == index.Length) return cached.Titles;
+
+            var titles = new Dictionary<Guid, string?>();
+            using var reader = new StreamReader(index.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+            while (reader.ReadLine() is { } line)
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    if (Guid.TryParse(Str(doc.RootElement, "id"), out var id))
+                        titles[id] = CleanTitle(Str(doc.RootElement, "thread_name")); // renames append another row
+                }
+                catch (JsonException) { } // Codex may still be writing the last line
+            }
+            _codexTitles[root] = (index.LastWriteTimeUtc, index.Length, titles);
+            return titles;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }
     }
 
     internal IEnumerable<AgentSession> ReadCodex(string? sessionsRoot = null, bool rescan = false)
@@ -1482,6 +1511,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         foreach (var old in _codexDetails.Keys.Where(p => p.StartsWith(mine, StringComparison.Ordinal) && !active.Contains(p))) _codexDetails.TryRemove(old, out _);
         foreach (var old in _codexMetadata.Keys.Where(p => p.StartsWith(mine, StringComparison.Ordinal) && !active.Contains(p))) _codexMetadata.TryRemove(old, out _);
 
+        var titles = ReadCodexTitles(root);
         foreach (var f in files)
         {
             AgentSession? s = null;
@@ -1514,6 +1544,9 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 var status = details.Lifecycle == "task_started" && activityAt > DateTimeOffset.UtcNow.AddMinutes(-3).ToUnixTimeMilliseconds()
                     ? "busy" : "idle";
                 var project = Path.GetFileName(metadata.Cwd.TrimEnd('\\', '/'));
+                var stem = Path.GetFileNameWithoutExtension(f.Name);
+                var title = stem.Length >= 36 && Guid.TryParseExact(stem.AsSpan(^36), "D", out var threadId)
+                    ? titles.GetValueOrDefault(threadId) : null;
                 var id = f.Name.Length > 8 ? f.Name[^14..^6] : f.Name;
                 s = new AgentSession("codex:" + f.Name, "codex", $"{project.ToLowerInvariant()}-{id[..4]}", project,
                     status, null, details.LastActivityAt ?? writtenAt,
@@ -1524,7 +1557,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                     LastInputTokens: details.LastInputTokens, ContextWindow: details.ContextWindow,
                     TurnStartedAt: details.TurnStartedAt, Outcome: details.Lifecycle switch
                     { "task_complete" => "completed", "task_failed" => "failed", "turn_aborted" => "aborted", _ => null },
-                    LastTool: details.LastTool, CodexCompletedAt: details.CompletedAt);
+                    LastTool: details.LastTool, CodexCompletedAt: details.CompletedAt, Title: title);
             }
             catch { }
             if (s is not null) yield return s;

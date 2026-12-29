@@ -21,6 +21,30 @@ public sealed class SessionDetailsTests : IDisposable
         JsonSerializer.Serialize(new { type, timestamp = at ?? DateTimeOffset.UtcNow, payload }) + "\n";
 
     [Fact]
+    public void CodexTitlesFollowIndexChangesWithoutRolloutChanges()
+    {
+        var file = Rollout();
+        var root = Path.Combine(_root, "sessions");
+        var dir = Path.Combine(root, Path.GetRelativePath(_root, Path.GetDirectoryName(file)!));
+        Directory.CreateDirectory(dir);
+        var id = Guid.NewGuid();
+        File.Move(file, Path.Combine(dir, $"rollout-2026-10-01T10-00-00-{id}.jsonl"));
+        var index = Path.Combine(_root, "session_index.jsonl");
+        AgentSession Read() => Assert.Single(_monitor.ReadCodex(root));
+        void Append(string title) => File.AppendAllText(index, JsonSerializer.Serialize(new { id, thread_name = title }) + "\n");
+
+        Assert.Null(Read().Title);
+        Append("  Звук  ");
+        File.AppendAllText(index, "{\n");
+        Assert.Equal("Звук", Read().Title);
+        Append("Chrome");
+        Assert.Equal("Chrome", Read().Title);
+        Append(" ");
+        Assert.Null(Read().Title);
+        Assert.Equal("project", Read().Project);
+    }
+
+    [Fact]
     public void ResumedSessionIsFoundInAnOldDirectory()
     {
         var file = Rollout(40);

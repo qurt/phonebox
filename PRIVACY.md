@@ -390,6 +390,8 @@ Last updated: 2026-12-29 (PhoneBox 0.13.8).
   descriptions, which it already showed as text. The choice you tap goes from the phone to the agent and back to Claude
   Code as the hook's answer, on this computer only. With "Also type your own answer on the phone" on too, the phone can
   send a typed answer the same way, which Claude Code acts on like a reply. Nothing is stored or logged.
+- **Codex chat titles**: the agent reads each Codex home's local `session_index.jsonl` and sends matching
+  titles to panels with the session list. Without a title, the panel shows the project folder.
 - **Grok sessions** (on, the same as Codex): the agent reads recent metadata under `~/.grok/sessions`
   (or `GROK_HOME`) and `active_sessions.json`. The phone gets the project folder, status, model, reasoning
   effort, token counters and times. Prompts, replies, generated titles, turn summaries and costs are not sent.
