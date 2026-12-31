@@ -3,6 +3,11 @@ on:
   push:
     branches: [custom]
   workflow_dispatch:
+    inputs:
+      test_cleanup:
+        description: Skip publication and delete only this run's test artifacts
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,6 +21,8 @@ jobs:
     if: github.repository == 'qurt/phonebox' && github.ref == 'refs/heads/custom'
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -43,18 +50,21 @@ jobs:
           "$(dirname "$tools")/aapt" dump badging panel.apk > badging.txt
           grep "^package: name='io.github.qurt.phonebox'" badging.txt
           sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" badging.txt > android-version.txt
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: PhoneBox-custom-android-${{ github.sha }}
           path: |
             panel.apk
             android-version.txt
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
   windows:
     if: github.repository == 'qurt/phonebox' && github.ref == 'refs/heads/custom'
     runs-on: windows-latest
     timeout-minutes: 30
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -77,19 +87,21 @@ jobs:
             if ($LASTEXITCODE) { throw 'Signing failed' }
             if (!(Get-AuthenticodeSignature out/PhoneBoxAgent.exe).SignerCertificate) { throw 'Missing signature' }
           } finally { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PhoneBox-custom-win-x64-${{ github.sha }}
           path: |
             out/*
             !out/*.pdb
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
   release:
     needs: [windows, android]
     runs-on: windows-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -99,6 +111,8 @@ jobs:
         with:
           name: PhoneBox-custom-android-${{ github.sha }}
       - name: Publish only a newer version
+        id: publish
+        if: ${{ !inputs.test_cleanup }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -128,3 +142,17 @@ jobs:
           Rename-Item panel.apk $apk
           $zip,$apk | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant())  $_" } | Set-Content $sums -Encoding ascii
           gh release create "v$v" $zip $apk $sums --target $env:GITHUB_SHA --latest --title "PhoneBox Custom $v" --notes "Windows x64 agent and Android panel (io.github.qurt.phonebox). Custom uses its own USB pairing and installs alongside the original app. Windows executable signed with a self-signed certificate."
+          if ($LASTEXITCODE) { throw 'Release publication failed' }
+          'published=true' >> $env:GITHUB_OUTPUT
+      - name: Delete this run's build artifacts
+        if: ${{ success() && (steps.publish.outputs.published == 'true' || inputs.test_cleanup) }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          foreach ($artifactId in '${{ needs.windows.outputs.artifact-id }}', '${{ needs.android.outputs.artifact-id }}') {
+            if ($artifactId -notmatch '^\d+$') { throw 'Missing or invalid artifact ID' }
+            gh api --method DELETE "repos/$env:GH_REPO/actions/artifacts/$artifactId"
+            if ($LASTEXITCODE) { throw "Cannot delete artifact $artifactId" }
+          }
