@@ -336,7 +336,7 @@ class MainActivity : Activity(), SensorEventListener {
     @Volatile private var standbyPlugged = true     // USB charge state: the "power" criterion, and probe timing
     @Volatile private var standbyHostAlive = true   // what standby acts on; reconciled by standbyTick
     @Volatile private var standbyFromAgent = false  // have we read display.standby from the agent yet?
-    @Volatile private var standbyHostLocked = false // the agent says the computer's session is locked (Windows lock option)
+    @Volatile private var standbyHostLocked = false // suspended or waiting for the first unlock after sleep
     @Volatile private var standbyLostSince = 0L     // elapsedRealtime of the first absence; 0 while alive
     @Volatile private var standbyDestroyed = false  // onDestroy ran: late callbacks must not reschedule or probe
     @Volatile private var standbyAgentWakeAt = 0L   // elapsedRealtime of the last panel start the agent marked as its standby wake; 0 = none
@@ -407,8 +407,7 @@ class MainActivity : Activity(), SensorEventListener {
         }
     }
 
-    /** The agent's "follow the computer lock" (Windows): while the session is locked the computer counts as absent, so
-     *  standby releases the screen after its grace period; unlocking retakes the hold. Only matters with standby on. */
+    /** Sleep releases the hold until Windows unlocks. A plain session lock keeps the night clock lit. */
     private fun applyHostLocked(locked: Boolean) {
         if (standbyDestroyed || locked == standbyHostLocked) return
         standbyHostLocked = locked
@@ -475,7 +474,11 @@ class MainActivity : Activity(), SensorEventListener {
             override fun onReceive(context: Context?, intent: Intent?) {
                 // The display went dark: the agent's wake is over, so the next screen-on must not
                 // dismiss a swipe lock on its account.
-                if (intent?.action == Intent.ACTION_SCREEN_OFF) { standbyAgentWakeAt = 0L; return }
+                if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                    standbyAgentWakeAt = 0L
+                    clearSwipeDismissal()
+                    return
+                }
                 if (standbyMode == "off") return
                 standbyDismissKeyguard()
                 standbyHandler.removeCallbacks(standbyTick)
@@ -641,6 +644,8 @@ class MainActivity : Activity(), SensorEventListener {
      *  thing that lets this app touch the keyguard: no mark, no dismissal. */
     private fun standbyNoteAgentWake(i: Intent?) {
         if (i?.getBooleanExtra("agentWake", false) != true) return
+        // A paused WebView may still hold the pre-suspend frame. Let a fresh host answer restore standby.
+        if (standbyHostLocked) applyHostLocked(false)
         standbyAgentWakeAt = SystemClock.elapsedRealtime()
         standbyDismissKeyguard()   // the display is usually lit already, so no screen-on edge will follow
     }
@@ -651,15 +656,25 @@ class MainActivity : Activity(), SensorEventListener {
             SystemClock.elapsedRealtime() - at < standbyAgentWakeWindowMs
     }
 
-    /** Every keyguard dismissal in this file goes through here. The mark is not used up on purpose: a dismissal
-     *  while the display is still off does not take, so the next screen-on or resume inside the window may try
-     *  again. A PIN or pattern lock is never dismissed by this - Android still asks. */
+    @Suppress("DEPRECATION")
+    private fun clearSwipeDismissal() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD)
+    }
+
+    @Suppress("DEPRECATION")
     private fun standbyDismissKeyguard() {
         if (!standbyMayDismissKeyguard()) return
-        // requestDismissKeyguard needs API 26; below that the agent's own wm dismiss-keyguard is all there is
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         try {
-            (getSystemService(KEYGUARD_SERVICE) as? KeyguardManager)?.requestDismissKeyguard(this, null)
+            val guard = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager ?: return
+            if (guard.isKeyguardSecure || !guard.isKeyguardLocked) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                guard.requestDismissKeyguard(this, null)
+            } else {
+                // Older Android (including LG Android 6) can lack "wm dismiss-keyguard".
+                window.addFlags(WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD)
+                standbyHandler.postDelayed({ clearSwipeDismissal() }, 1500L)
+            }
         } catch (e: Exception) {
             Log.w("PhoneBox", "keyguard dismiss failed: " + e)
         }

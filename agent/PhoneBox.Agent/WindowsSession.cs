@@ -6,9 +6,7 @@ namespace PhoneBox.Agent;
 public sealed class WindowsSessionConfig
 {
     /// <summary>
-    /// Off by default. On: when Windows locks, the phone chosen in "Phone to use" is put to sleep (over adb), and woken with
-    /// the panel in front when the session unlocks; the same phone gets one sleep key when the computer suspends and is woken
-    /// again when it resumes. A malformed value reads as off.
+    /// Off by default. Windows lock shows the night screen. Only suspend sends the sleep key.
     /// </summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool Follow { get; set; }
@@ -26,11 +24,8 @@ internal interface ISessionEventSource : IDisposable
 /// <summary>The phone the user chose in "Phone to use" (over adb), as far as the session follower may touch it.</summary>
 internal interface IChosenPhones
 {
-    /// <summary>
-    /// Sends the sleep key to the chosen phones (only <paramref name="only"/> when given). Phones are named by the id that
-    /// stays with them across connections (<see cref="AdbReverse.StableIdOf"/>). Returns the ids that took the key.
-    /// </summary>
-    Task<string[]> SleepAsync(IReadOnlyCollection<string>? only, CancellationToken ct);
+    string[] Targets { get; }
+    Task SleepAsync(IReadOnlyCollection<string> targets, CancellationToken ct);
 
     /// <summary>
     /// Wakes these phones where they are connected and still the chosen one: wake key, step over a swipe-only lock screen,
@@ -41,19 +36,16 @@ internal interface IChosenPhones
 }
 
 /// <summary>
-/// The decisions of "follow the computer lock, sleep and resume" on Windows, free of the operating system so that they can
-/// be tested. Lock sleeps the phone and unlock wakes it; suspend sends one best-effort sleep key and resume wakes it again
-/// (after the unlock when the session is locked). Only a phone this follower put to sleep itself is ever woken, and the
-/// wake never goes past a secure lock screen (that is the phone's own rule: PIN, pattern and password still ask). While
-/// Windows ends the session nothing is started (#179: a process started then fails with 0xc0000142), so shutdown stays
-/// with Standby `data`, which releases the screen when the agent stops answering.
+/// Lock controls the panel's night screen. Only suspend puts the chosen phone to sleep. Keep the target
+/// even if USB disappears before adb answers. A locked session defers the wake until unlock.
 /// </summary>
 internal sealed class WindowsSessionPolicy(Func<bool> enabled, Func<bool> ending, IChosenPhones phones, ILogger log)
 {
     private readonly object _state = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly HashSet<string> _slept = [];
-    private bool _locked, _suspended;
+    private readonly HashSet<string> _pending = [];
+    private bool _locked, _suspended, _resuming;
+    private int _home;
     private int _retrying;
 
     /// <summary>How long a resume waits for a lock that Windows raises right after it, before waking the phone.</summary>
@@ -63,19 +55,19 @@ internal sealed class WindowsSessionPolicy(Func<bool> enabled, Func<bool> ending
     /// <summary>
     /// When a wake did not reach every phone (a USB phone still re-enumerating after a resume, an adb call that failed), it is
     /// tried again after each of these waits, while the session stays unlocked and awake; the next unlock or resume tries
-    /// again too. Without a signal nothing else wakes a phone that is still pending.
+    /// again too, as does a later reconnect.
     /// </summary>
     public TimeSpan[] RetryDelays { get; init; } = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30)];
 
-    public bool Locked { get { lock (_state) return _locked; } }
-    /// <summary>The phones (ids, see <see cref="IChosenPhones"/>) this follower put to sleep and has not woken yet.</summary>
-    public string[] Slept { get { lock (_state) return [.. _slept]; } }
-
-    /// <summary>
-    /// For the panel: the option is on and the session is locked. With Standby on the panel then lets go of its screen hold
-    /// (no key events are involved, so this also covers a phone that adb cannot reach) until the session unlocks.
-    /// </summary>
-    public bool HoldsPanelDark => enabled() && Locked; // also while the session ends: the panel must not retake its hold then
+    public (bool Locked, bool Sleeping, int Home) Panel
+    {
+        get
+        {
+            if (!enabled()) return default;
+            lock (_state) return (_locked, _suspended || (_locked && _pending.Count > 0), _home);
+        }
+    }
+    public string[] Pending { get { lock (_state) return [.. _pending]; } }
 
     private bool Active => enabled() && !ending();
 
@@ -88,14 +80,25 @@ internal sealed class WindowsSessionPolicy(Func<bool> enabled, Func<bool> ending
             switch (signal)
             {
                 case SessionSignal.Lock: _locked = true; break;
-                case SessionSignal.Unlock: _locked = false; break;
+                case SessionSignal.Unlock:
+                    if (_locked && !_suspended && Active) _home++;
+                    _locked = false;
+                    break;
                 case SessionSignal.Suspend: _suspended = true; break;
-                case SessionSignal.Resume: _suspended = false; break;
+                case SessionSignal.Resume:
+                    if (_suspended && !_locked && Active) _home++;
+                    _suspended = false;
+                    _resuming = true;
+                    break;
             }
         }
         try
         {
-            if (signal == SessionSignal.Resume && ResumeSettle > TimeSpan.Zero) await Task.Delay(ResumeSettle, ct);
+            if (signal == SessionSignal.Resume)
+            {
+                if (ResumeSettle > TimeSpan.Zero) await Task.Delay(ResumeSettle, ct);
+                lock (_state) _resuming = false;
+            }
             if (!Active) return;
             await _gate.WaitAsync(ct);
             try
@@ -103,12 +106,11 @@ internal sealed class WindowsSessionPolicy(Func<bool> enabled, Func<bool> ending
                 if (!Active) return;
                 switch (signal)
                 {
-                    case SessionSignal.Lock when Wants(locked: true, suspended: false):
-                    case SessionSignal.Suspend when Wants(locked: null, suspended: true):
-                        await SleepAsync(only: null, signal == SessionSignal.Suspend ? SuspendBudget : null, ct);
+                    case SessionSignal.Suspend when Suspended():
+                        await SleepAsync(ct);
                         break;
                     case SessionSignal.Unlock or SessionSignal.Resume when Awake():
-                        await WakeSleptAsync(ct);
+                        await WakePendingAsync(ct);
                         break;
                 }
             }
@@ -117,35 +119,33 @@ internal sealed class WindowsSessionPolicy(Func<bool> enabled, Func<bool> ending
         catch (OperationCanceledException) { }  // the session is ending, or the follower stops: nothing more to do
     }
 
-    /// <summary>A phone connected (or came back) while the session is locked: it goes to sleep too, and counts as one of ours.</summary>
-    public async Task PhoneConnectedAsync(string serial, CancellationToken ct = default)
+    // The usual open-on-connect path must not light the phone before Windows finishes resuming.
+    public async Task<bool> PhoneConnectedAsync(string serial, CancellationToken ct = default)
     {
-        if (!Active || !Locked) return;
+        if (!Active) return false;
+        lock (_state) if (!_pending.Contains(serial)) return false;
         await _gate.WaitAsync(ct);
         try
         {
-            if (Active && Locked) await SleepAsync([serial], null, ct);
+            if (Active && Awake()) await WakePendingAsync(ct);
+            return true;
         }
-        catch (OperationCanceledException) { }
         finally { _gate.Release(); }
     }
 
-    private bool Wants(bool? locked, bool suspended)
-    {
-        lock (_state) return (locked is null || _locked == locked) && _suspended == suspended;
-    }
+    private bool Suspended() { lock (_state) return _suspended; }
+    private bool Awake() { lock (_state) return !_locked && !_suspended && !_resuming; }
 
-    /// <summary>Neither locked nor suspended now (after an unlock that is not true while the computer sleeps again).</summary>
-    private bool Awake() { lock (_state) return !_locked && !_suspended; }
-
-    private async Task SleepAsync(IReadOnlyCollection<string>? only, TimeSpan? budget, CancellationToken ct)
+    private async Task SleepAsync(CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        if (budget is { } b) limit.CancelAfter(b);
+        limit.CancelAfter(SuspendBudget);
         try
         {
-            var done = await phones.SleepAsync(only, limit.Token);
-            lock (_state) foreach (var s in done) _slept.Add(s);
+            var targets = phones.Targets;
+            if (targets.Length == 0) return;
+            lock (_state) _pending.UnionWith(targets);
+            await phones.SleepAsync(targets, limit.Token);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -153,25 +153,24 @@ internal sealed class WindowsSessionPolicy(Func<bool> enabled, Func<bool> ending
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            log.LogWarning(ex, "Could not put the phone to sleep with the computer's lock");
+            log.LogWarning(ex, "Could not put the phone to sleep before computer suspend");
         }
     }
 
-    private async Task WakeSleptAsync(CancellationToken ct)
+    private async Task WakePendingAsync(CancellationToken ct)
     {
         await TryWakeAsync(ct);
-        if (Slept.Length > 0) StartRetries(ct);
+        if (Pending.Length > 0) StartRetries(ct);
     }
 
     private async Task TryWakeAsync(CancellationToken ct)
     {
-        string[] pending;
-        lock (_state) pending = [.. _slept];
+        var pending = Pending;
         if (pending.Length == 0) return;
         try
         {
             var done = await phones.WakeAsync(pending, ct);
-            lock (_state) foreach (var s in done) _slept.Remove(s);
+            lock (_state) foreach (var s in done) _pending.Remove(s);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -193,9 +192,9 @@ internal sealed class WindowsSessionPolicy(Func<bool> enabled, Func<bool> ending
                     await _gate.WaitAsync(ct);
                     try
                     {
-                        if (!Active || !Awake() || Slept.Length == 0) return;
+                        if (!Active || !Awake() || Pending.Length == 0) return;
                         await TryWakeAsync(ct);
-                        if (Slept.Length == 0) return;
+                        if (Pending.Length == 0) return;
                     }
                     finally { _gate.Release(); }
                 }
@@ -213,7 +212,7 @@ internal static class WindowsSessionState
     internal static WindowsSessionPolicy? Active { get => _active; set => _active = value; }
 
     /// <summary>True while the option is on and the Windows session is locked (always false elsewhere).</summary>
-    public static bool Locked => _active?.HoldsPanelDark == true;
+    public static bool Locked => _active?.Panel.Locked == true;
 }
 
 /// <summary>Runs <see cref="WindowsSessionPolicy"/> on the signals of <see cref="ISessionEventSource"/> for as long as the agent runs.</summary>

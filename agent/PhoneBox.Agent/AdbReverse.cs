@@ -1063,14 +1063,18 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
             await KeyguardShowingAsync(adb, device, ct))
             await StepOverKeyguardAsync(adb, device, ct);
 
+        await StartPanelAsync(adb, device, standby && cfg.Get().Display.WakeOnUnlock, ct);
+        log.LogInformation("{Device}: {Why}, panel opened", device, why);
+    }
+
+    private async Task StartPanelAsync(string adb, string device, bool agentWake, CancellationToken ct)
+    {
         var startArguments = new List<string> { "-s", device, "shell", "am", "start", "-n", PanelActivity };
         // Only a standby wake with Wake on unlock on may let the app dismiss the keyguard.
-        if (standby && cfg.Get().Display.WakeOnUnlock)
+        if (agentWake)
             startArguments.AddRange(["--ez", "agentWake", "true"]);
 
         await Adb(adb, startArguments, ct);
-
-        log.LogInformation("{Device}: {Why}, panel opened", device, why);
     }
 
     /// <summary>
@@ -1097,9 +1101,9 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
             {
                 // the phone's screen follows the computer's lock
             }
-            else if (await HoldWhileLockedAsync(device, ct))
+            else if (await HandleSessionReconnectAsync(device, ct))
             {
-                // a locked Windows session with the option on: the phone is not lit (see WindowsSessionPolicy)
+                // WindowsSessionPolicy handles this wake after suspend
             }
             else
             {
@@ -1504,14 +1508,14 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
                 _seen.Add(d);
                 continue;
             }
-            // A newly plugged-in phone must not light up while the computer is locked.
+            // A phone still waiting for a session wake must not be lit by reconnect.
             if (await FollowedOnConnectAsync(d, ct))
             {
                 // the phone's screen follows the computer's lock
             }
-            else if (await HoldWhileLockedAsync(d, ct))
+            else if (await HandleSessionReconnectAsync(d, ct))
             {
-                // a locked Windows session with the option on: the phone is not lit (see WindowsSessionPolicy)
+                // WindowsSessionPolicy handles this wake after suspend
             }
             else if (cfg.Get().Display.OpenOnConnect)
             {

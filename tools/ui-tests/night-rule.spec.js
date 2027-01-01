@@ -32,6 +32,28 @@ test('an active night rule dims the panel until the rule ends', async ({ page })
   expect(result).toEqual({ active: true, awake: true, ended: true });
 });
 
+test('Windows lock shows night until unlock, resume returns home once even after missed frames', async ({ page }) => {
+  await page.goto('/panel/');
+  await expect(page.locator('#dots i').nth(1)).toBeAttached();
+  const states = await page.evaluate(async () => {
+    const p = await import('/panel/main.js');
+    p.cfg.homePage = p.pages[1].id;
+    const frame = (sessionLocked, sessionHome) => {
+      p.applyState({ ...p.D.state, sessionLocked, sessionHome });
+      return [document.body.classList.contains('night'), p.curPage];
+    };
+    p.goPage(0, true);
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    const locked = frame(true, 0);
+    const unlocked = frame(false, 1);
+    p.goPage(0, true);
+    const ordinary = frame(false, 1);
+    const resumed = frame(false, 2);
+    return { locked, unlocked, ordinary, resumed };
+  });
+  expect(states).toEqual({ locked: [true, 0], unlocked: [false, 1], ordinary: [false, 0], resumed: [false, 1] });
+});
+
 async function openDarkPanel(page) {
   await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') });
   await page.goto('/panel/');

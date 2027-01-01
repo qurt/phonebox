@@ -1309,24 +1309,18 @@ the display may stay dark until you touch it.
 
 ### Follow the computer's lock, sleep and resume (Windows)
 
-**Settings › Device › Kiosk › Follow the computer lock, sleep and resume** is the Windows counterpart of the macOS lock
-option. It is off by default and works over adb (USB or Wi-Fi ADB) on the phone chosen in **Phone connection › Phone
-to use** only; with no phone chosen it does nothing.
+In **Settings › Device › Kiosk**, enable the Windows night screen and choose your phone under
+**Phone connection › Phone to use**. The option is off by default.
 
-- **Lock** puts the phone to sleep; **unlock** wakes it and brings the panel forward. A swipe-only lock screen is
-  stepped over; a PIN, pattern or password lock screen is never passed, and still asks you.
-- **Sleep:** when the computer suspends, PhoneBox sends one best-effort sleep key to the phone. When it resumes, the phone
-  is woken again, after the unlock if Windows locks the session on resume. A USB phone that is still reconnecting then
-  is tried again for about a minute.
-- Only a phone PhoneBox put to sleep itself is woken. A phone that connects while the session is locked goes to sleep
-  instead of lighting up.
-- **Shutdown, restart and sign-out** stay with [Power standby](#power-standby) (*Sleep when the agent stops
-  answering*): once Windows starts ending the session no process may start (adb would fail with 0xc0000142, #179), so
-  no key is sent then; the panel lets go of the screen when the agent stops answering.
-- With **Power standby** on, a locked session also makes the panel of that phone let go of its screen hold (after the
-  standby grace) until you unlock, which needs no key event; the phone's own screen timeout then turns it off. Power
-  standby for Windows lock is only available to the phone chosen in **Phone to use** over USB or Wi-Fi ADB, so a panel that connects
-  only over the agent's Wi-Fi port is not covered.
+- Locking Windows shows the night clock. Unlocking returns to your configured PhoneBox home page.
+  Turning the monitor off or on has no effect.
+- When the PC sleeps, PhoneBox sends the selected phone a sleep key over ADB. On resume it wakes that
+  phone and opens the home page once Windows is unlocked. If USB disconnected before the command
+  was acknowledged, PhoneBox still retries the wake for about a minute and when the phone reconnects.
+- Enable **Wake and unlock** to dismiss a swipe lock. Enter a PIN, pattern or password manually.
+- For a USB phone, choose [Power standby](#power-standby) → **Sleep when the agent stops answering**
+  as a fallback if USB disconnects before sleep. After the grace period, Android's screen timeout applies.
+  This also covers shutdown, restart and sign-out.
 
 ## Linux packages (.deb and .rpm)
 

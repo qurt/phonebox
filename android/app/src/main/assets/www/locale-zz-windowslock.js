@@ -3,127 +3,152 @@
 window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
   "en": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Follow the computer lock, sleep and resume: turn the phone screen off when Windows locks or goes to sleep; wake it and open PhoneBox when Windows unlocks or wakes up (ADB required; only the phone chosen in Phone to use; a lock screen with a PIN, pattern or password still asks you)"
+      "s.kiosk.followWindowsLock": "Show the night screen when Windows locks. Sleep the selected phone when the PC sleeps and return to the PhoneBox home page after wake and unlock. ADB is required. Enter a PIN, pattern or password manually.",
+      "s.kiosk.chooseWindowsPhone": "Select a phone under “Phone to use” to enable sleep and wake."
     }
   },
   "tr": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Bilgisayarın kilidini, uykusunu ve uyanmasını izle: Windows kilitlenince veya uykuya geçince telefon ekranını kapat; Windows kilidi açılınca veya uyanınca telefonu uyandırıp PhoneBox'ı aç (ADB gerekir; yalnızca Kullanılacak telefon olarak seçilen telefon; PIN, desen veya parolalı kilit ekranı yine de sizden ister)"
+      "s.kiosk.followWindowsLock": "Windows kilitlendiğinde gece ekranını göster. Bilgisayar uyuduğunda seçili telefonu uyut, uyandığında ve kilit açıldığında PhoneBox ana sayfasını aç. ADB gerekir. PIN, desen veya parola elle girilir.",
+      "s.kiosk.chooseWindowsPhone": "Uyku ve uyandırma için kullanılacak telefonu seçin."
     }
   },
   "de": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Sperre, Ruhezustand und Fortsetzung des Computers folgen: Bildschirm des Telefons ausschalten, wenn Windows sperrt oder in den Ruhezustand geht; Telefon wecken und PhoneBox öffnen, wenn Windows entsperrt oder aufwacht (ADB erforderlich; nur das unter Verwendetes Telefon gewählte Telefon; ein Sperrbildschirm mit PIN, Muster oder Passwort fragt weiterhin nach Ihnen)"
+      "s.kiosk.followWindowsLock": "Beim Sperren von Windows den Nachtbildschirm zeigen. Wenn der PC schläft, das gewählte Telefon in den Ruhezustand versetzen. Nach dem Aufwachen und Entsperren die PhoneBox-Startseite öffnen. ADB erforderlich. PIN, Muster oder Passwort selbst eingeben.",
+      "s.kiosk.chooseWindowsPhone": "Für Ruhezustand und Aufwecken ein Telefon auswählen."
     }
   },
   "fr": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Suivre le verrouillage, la mise en veille et la reprise de l'ordinateur : éteindre l'écran du téléphone quand Windows se verrouille ou se met en veille ; le réveiller et ouvrir PhoneBox quand Windows se déverrouille ou sort de veille (ADB requis ; uniquement le téléphone choisi dans Téléphone à utiliser ; un écran de verrouillage avec code PIN, schéma ou mot de passe demande toujours votre intervention)"
+      "s.kiosk.followWindowsLock": "Afficher l’écran de nuit au verrouillage de Windows. Mettre le téléphone choisi en veille avec le PC et ouvrir l’accueil de PhoneBox au réveil après déverrouillage. ADB requis. Saisir le code, le schéma ou le mot de passe manuellement.",
+      "s.kiosk.chooseWindowsPhone": "Choisissez un téléphone pour la mise en veille et le réveil."
     }
   },
   "es": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Seguir el bloqueo, la suspensión y la reanudación del equipo: apagar la pantalla del teléfono cuando Windows se bloquee o se suspenda; despertarlo y abrir PhoneBox cuando Windows se desbloquee o se reanude (requiere ADB; solo el teléfono elegido en Teléfono a usar; una pantalla de bloqueo con PIN, patrón o contraseña sigue pidiéndolo a usted)"
+      "s.kiosk.followWindowsLock": "Mostrar la pantalla nocturna al bloquear Windows. Suspender el teléfono seleccionado cuando el PC entre en suspensión y abrir el inicio de PhoneBox al reactivarlo y desbloquearlo. Requiere ADB. Introduce el PIN, patrón o contraseña manualmente.",
+      "s.kiosk.chooseWindowsPhone": "Selecciona un teléfono para activar la suspensión y la reactivación."
     }
   },
   "it": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Segui blocco, sospensione e ripresa del computer: spegni lo schermo del telefono quando Windows si blocca o va in sospensione; riattivalo e apri PhoneBox quando Windows si sblocca o riprende (richiede ADB; solo il telefono scelto in Telefono da usare; una schermata di blocco con PIN, sequenza o password chiede comunque a te)"
+      "s.kiosk.followWindowsLock": "Mostra la schermata notturna al blocco di Windows. Sospendi il telefono scelto quando il PC va in sospensione e apri la home di PhoneBox al risveglio dopo lo sblocco. Richiede ADB. Inserisci PIN, sequenza o password manualmente.",
+      "s.kiosk.chooseWindowsPhone": "Scegli un telefono per la sospensione e la riattivazione."
     }
   },
   "pt": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Seguir o bloqueio, a suspensão e a retoma do computador: desligar o ecrã do telemóvel quando o Windows bloqueia ou suspende; acordá-lo e abrir o PhoneBox quando o Windows desbloqueia ou retoma (requer ADB; apenas o telefone escolhido em Telefone a usar; um ecrã de bloqueio com PIN, padrão ou palavra-passe continua a pedir a si)"
+      "s.kiosk.followWindowsLock": "Mostrar o ecrã noturno ao bloquear o Windows. Suspender o telemóvel escolhido com o PC e abrir a página inicial do PhoneBox ao retomar após o desbloqueio. Requer ADB. Introduza o PIN, padrão ou palavra-passe manualmente.",
+      "s.kiosk.chooseWindowsPhone": "Escolha um telemóvel para suspender e reativar."
     }
   },
   "pt-BR": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Seguir o bloqueio, a suspensão e a retomada do computador: desligar a tela do celular quando o Windows bloquear ou suspender; acordá-lo e abrir o PhoneBox quando o Windows desbloquear ou retomar (requer ADB; apenas o telefone escolhido em Telefone para usar; uma tela de bloqueio com PIN, padrão ou senha continua pedindo você)"
+      "s.kiosk.followWindowsLock": "Mostrar a tela noturna ao bloquear o Windows. Suspender o celular selecionado junto com o PC e abrir a página inicial do PhoneBox ao retomar após o desbloqueio. Requer ADB. Digite o PIN, padrão ou senha manualmente.",
+      "s.kiosk.chooseWindowsPhone": "Escolha um celular para suspender e reativar."
     }
   },
   "ro": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Urmează blocarea, repausul și reluarea computerului: stinge ecranul telefonului când Windows se blochează sau intră în repaus; trezește-l și deschide PhoneBox când Windows se deblochează sau se reia (necesită ADB; doar telefonul ales la Telefonul folosit; un ecran de blocare cu PIN, model sau parolă tot îți cere ție)"
+      "s.kiosk.followWindowsLock": "Afișează ecranul de noapte la blocarea Windows. Pune telefonul ales în repaus odată cu PC-ul și deschide pagina principală PhoneBox după trezire și deblocare. Necesită ADB. Introdu manual codul PIN, modelul sau parola.",
+      "s.kiosk.chooseWindowsPhone": "Alege un telefon pentru repaus și trezire."
     }
   },
   "nl": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Vergrendeling, slaapstand en hervatten van de computer volgen: zet het telefoonscherm uit wanneer Windows vergrendelt of in de slaapstand gaat; wek de telefoon en open PhoneBox wanneer Windows ontgrendelt of hervat (ADB vereist; alleen de telefoon gekozen bij Te gebruiken telefoon; een vergrendelscherm met pincode, patroon of wachtwoord vraagt nog steeds om u)"
+      "s.kiosk.followWindowsLock": "Toon het nachtscherm als Windows vergrendelt. Zet de gekozen telefoon samen met de pc in de slaapstand en open de startpagina van PhoneBox na ontwaken en ontgrendelen. ADB vereist. Voer pincode, patroon of wachtwoord zelf in.",
+      "s.kiosk.chooseWindowsPhone": "Kies een telefoon voor de slaapstand en het ontwaken."
     }
   },
   "pl": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Podążaj za blokadą, uśpieniem i wznowieniem komputera: wyłącz ekran telefonu, gdy Windows się zablokuje lub uśnie; obudź go i otwórz PhoneBox, gdy Windows się odblokuje lub wznowi pracę (wymaga ADB; tylko telefon wybrany w Wybrany telefon; ekran blokady z PIN-em, wzorem lub hasłem nadal wymaga Ciebie)"
+      "s.kiosk.followWindowsLock": "Po zablokowaniu Windows pokaż ekran nocny. Uśpij wybrany telefon razem z komputerem, a po wybudzeniu i odblokowaniu otwórz stronę główną PhoneBox. Wymaga ADB. Wprowadź PIN, wzór lub hasło ręcznie.",
+      "s.kiosk.chooseWindowsPhone": "Wybierz telefon do usypiania i wybudzania."
     }
   },
   "ru": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Следовать блокировке, спящему режиму и пробуждению компьютера: выключать экран телефона, когда Windows блокируется или засыпает, и будить его вместе с PhoneBox при разблокировке или пробуждении (нужен ADB; только телефон, выбранный в разделе «Какой телефон использовать»; экран блокировки с PIN-кодом, графическим ключом или паролем по-прежнему ждёт вас)"
+      "s.kiosk.followWindowsLock": "Показывать ночной экран при блокировке Windows. При переходе ПК в сон гасить экран выбранного телефона, после пробуждения и разблокировки открывать главную страницу PhoneBox. Нужен ADB. PIN-код, графический ключ или пароль вводятся вручную.",
+      "s.kiosk.chooseWindowsPhone": "Для сна и пробуждения выберите устройство в разделе «Какой телефон использовать»."
     }
   },
   "el": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Παρακολούθηση κλειδώματος, αναστολής και συνέχισης του υπολογιστή: σβήνει η οθόνη του τηλεφώνου όταν το Windows κλειδώνει ή αναστέλλεται· ξυπνά και ανοίγει το PhoneBox όταν το Windows ξεκλειδώνει ή συνεχίζει (απαιτείται ADB· μόνο το τηλέφωνο που έχει επιλεγεί στο Τηλέφωνο για τον πίνακα· η οθόνη κλειδώματος με PIN, μοτίβο ή κωδικό ζητά πάντα εσάς)"
+      "s.kiosk.followWindowsLock": "Εμφάνιση νυχτερινής οθόνης στο κλείδωμα των Windows. Αναστολή του επιλεγμένου τηλεφώνου μαζί με τον υπολογιστή και άνοιγμα της αρχικής σελίδας του PhoneBox μετά την αφύπνιση και το ξεκλείδωμα. Απαιτείται ADB. Εισαγάγετε PIN, μοτίβο ή κωδικό μη αυτόματα.",
+      "s.kiosk.chooseWindowsPhone": "Επιλέξτε τηλέφωνο για αναστολή και αφύπνιση."
     }
   },
   "vi": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Theo dõi khóa, ngủ và tiếp tục của máy tính: tắt màn hình điện thoại khi Windows khóa hoặc chuyển sang chế độ ngủ; đánh thức và mở PhoneBox khi Windows mở khóa hoặc tiếp tục (cần ADB; chỉ điện thoại được chọn trong Điện thoại sẽ dùng; màn hình khóa có PIN, hình mở khóa hoặc mật khẩu vẫn do bạn mở)"
+      "s.kiosk.followWindowsLock": "Hiện màn hình ban đêm khi khóa Windows. Cho điện thoại đã chọn ngủ cùng máy tính và mở trang chủ PhoneBox sau khi đánh thức và mở khóa. Cần ADB. Nhập mã PIN, hình mở khóa hoặc mật khẩu thủ công.",
+      "s.kiosk.chooseWindowsPhone": "Chọn điện thoại để bật chế độ ngủ và đánh thức."
     }
   },
   "zh": {
     "strings": {
-      "s.kiosk.followWindowsLock": "跟随电脑锁屏、睡眠和唤醒：Windows 锁定或进入睡眠时关闭手机屏幕；Windows 解锁或唤醒时唤醒手机并打开 PhoneBox（需要 ADB；仅限在“使用的手机”中选择的手机；带 PIN、图案或密码的锁屏仍需您自己解锁）"
+      "s.kiosk.followWindowsLock": "Windows 锁定时显示夜间屏幕。电脑睡眠时让所选手机休眠，唤醒并解锁后打开 PhoneBox 主页。需要 ADB。请手动输入 PIN 码、图案或密码。",
+      "s.kiosk.chooseWindowsPhone": "请选择要休眠和唤醒的手机。"
     }
   },
   "ja": {
     "strings": {
-      "s.kiosk.followWindowsLock": "コンピュータのロック、スリープ、復帰に従う: Windows がロックまたはスリープするときは携帯電話の画面をオフにします。Windows のロック解除または復帰時は携帯電話を起こして PhoneBox を開きます（ADB が必要です。「使用する電話」で選んだ電話のみ。PIN、パターン、パスワードのロック画面は引き続き手動で解除します）"
+      "s.kiosk.followWindowsLock": "Windows のロック時に夜間画面を表示します。PC と一緒に選択したスマートフォンをスリープさせ、復帰してロックを解除したら PhoneBox のホームを開きます。ADB が必要です。PIN、パターン、パスワードは手動で入力してください。",
+      "s.kiosk.chooseWindowsPhone": "スリープと復帰の対象となるスマートフォンを選択してください。"
     }
   },
   "ko": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Windows가 잠기거나 절전 모드로 전환되면 핸드폰 화면을 끄고, 잠금이 풀리거나 절전 모드에서 복귀하면 화면을 깨워 PhoneBox 열기(ADB 필요, ‘사용할 핸드폰’에서 선택한 기기에만 적용, PIN·패턴·비밀번호는 직접 입력)"
+      "s.kiosk.followWindowsLock": "Windows가 잠기면 야간 화면을 표시합니다. PC가 절전 모드에 들어가면 선택한 휴대폰 화면을 끄고, 절전 모드와 잠금이 해제되면 PhoneBox 홈을 엽니다. ADB가 필요합니다. PIN, 패턴 또는 비밀번호는 직접 입력하세요.",
+      "s.kiosk.chooseWindowsPhone": "절전 모드와 깨우기에 사용할 휴대폰을 선택하세요."
     }
   },
   "id": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Ikuti kunci, tidur, dan lanjut komputer: matikan layar ponsel saat Windows terkunci atau masuk mode tidur; bangunkan dan buka PhoneBox saat Windows dibuka kuncinya atau dilanjutkan (ADB diperlukan; hanya ponsel yang dipilih di Telepon yang akan digunakan; layar kunci dengan PIN, pola, atau sandi tetap meminta Anda)"
+      "s.kiosk.followWindowsLock": "Tampilkan layar malam saat Windows terkunci. Tidurkan ponsel yang dipilih saat PC tidur dan buka beranda PhoneBox setelah PC bangun dan kunci dibuka. Memerlukan ADB. Masukkan PIN, pola, atau kata sandi secara manual.",
+      "s.kiosk.chooseWindowsPhone": "Pilih ponsel untuk mode tidur dan bangun."
     }
   },
   "th": {
     "strings": {
-      "s.kiosk.followWindowsLock": "ตามการล็อก การสลีป และการกลับมาทำงานของคอมพิวเตอร์: ปิดหน้าจอโทรศัพท์เมื่อ Windows ล็อกหรือเข้าสู่โหมดสลีป ปลุกโทรศัพท์และเปิด PhoneBox เมื่อ Windows ปลดล็อกหรือกลับมาทำงาน (ต้องใช้ ADB เฉพาะโทรศัพท์ที่เลือกไว้ใน โทรศัพท์ที่จะใช้ หน้าจอล็อกที่มี PIN รูปแบบ หรือรหัสผ่านยังต้องให้คุณปลดล็อกเอง)"
+      "s.kiosk.followWindowsLock": "แสดงหน้าจอกลางคืนเมื่อล็อก Windows ให้โทรศัพท์ที่เลือกพักพร้อมกับพีซี แล้วเปิดหน้าแรกของ PhoneBox หลังจากปลุกและปลดล็อก ต้องใช้ ADB โปรดป้อน PIN รูปแบบ หรือรหัสผ่านด้วยตนเอง",
+      "s.kiosk.chooseWindowsPhone": "เลือกโทรศัพท์ที่จะพักและปลุก"
     }
   },
   "uk": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Стежити за блокуванням, сплячим режимом і відновленням комп’ютера: вимикати екран телефона, коли Windows блокується або засинає, і будити його разом із PhoneBox під час розблокування чи відновлення (потрібен ADB; лише телефон, вибраний у розділі «Телефон, яким слід скористатися»; екран блокування з PIN-кодом, ключем чи паролем і далі чекає на вас)"
+      "s.kiosk.followWindowsLock": "Показувати нічний екран під час блокування Windows. Коли ПК засинає, вимикати екран вибраного телефона, а після пробудження й розблокування відкривати головну сторінку PhoneBox. Потрібен ADB. PIN-код, графічний ключ або пароль вводяться вручну.",
+      "s.kiosk.chooseWindowsPhone": "Виберіть телефон для переходу в режим сну й пробудження."
     }
   },
   "hi": {
     "strings": {
-      "s.kiosk.followWindowsLock": "कंप्यूटर के लॉक, स्लीप और रेज़्यूम का पालन करें: जब Windows लॉक हो या स्लीप में जाए तो फ़ोन की स्क्रीन बंद करें; जब Windows अनलॉक हो या फिर चालू हो तो फ़ोन को जगाकर PhoneBox खोलें (ADB आवश्यक; केवल \"उपयोग में फोन\" में चुना गया फ़ोन; PIN, पैटर्न या पासवर्ड वाली लॉक स्क्रीन फिर भी आपसे ही खुलवाएगी)"
+      "s.kiosk.followWindowsLock": "Windows लॉक होने पर रात की स्क्रीन दिखाएँ। पीसी के सोने पर चुने हुए फ़ोन को सुलाएँ और जागने व अनलॉक होने पर PhoneBox का होम पेज खोलें। ADB ज़रूरी है। पिन, पैटर्न या पासवर्ड खुद डालें।",
+      "s.kiosk.chooseWindowsPhone": "सुलाने और जगाने के लिए फ़ोन चुनें।"
     }
   },
   "cs": {
     "strings": {
-      "s.kiosk.followWindowsLock": "Sledovat zámek, spánek a probuzení počítače: vypnout obrazovku telefonu, když se Windows zamkne nebo přejde do spánku; probudit jej a otevřít PhoneBox, když se Windows odemkne nebo probudí (vyžaduje ADB; jen telefon vybraný v Telefon k použití; zamykací obrazovka s PIN, gestem nebo heslem se stále ptá vás)"
+      "s.kiosk.followWindowsLock": "Při zamknutí Windows zobrazit noční obrazovku. Uspat vybraný telefon společně s počítačem a po probuzení a odemknutí otevřít domovskou stránku PhoneBox. Vyžaduje ADB. PIN, gesto nebo heslo zadejte ručně.",
+      "s.kiosk.chooseWindowsPhone": "Vyberte telefon pro uspání a probuzení."
     }
   },
   "ar": {
     "strings": {
-      "s.kiosk.followWindowsLock": "اتباع قفل الحاسوب ونومه واستئنافه: إطفاء شاشة الهاتف عند قفل Windows أو دخوله في وضع السكون؛ وإيقاظه وفتح PhoneBox عند إلغاء القفل أو الاستئناف (يتطلب ADB؛ الهاتف المختار في «الهاتف المستخدم» فقط؛ وتبقى شاشة القفل برقم PIN أو النمط أو كلمة المرور تطلب منك فتحها بنفسك)"
+      "s.kiosk.followWindowsLock": "عرض الشاشة الليلية عند قفل Windows. يدخل الهاتف المحدد في وضع السكون مع الكمبيوتر وتفتح صفحة PhoneBox الرئيسية بعد الاستيقاظ وإلغاء القفل. يلزم ADB. أدخل رمز PIN أو النمط أو كلمة المرور يدويًا.",
+      "s.kiosk.chooseWindowsPhone": "اختر هاتفًا للسكون والاستيقاظ."
     }
   },
   "zh-Hant": {
     "strings": {
-      "s.kiosk.followWindowsLock": "跟隨電腦鎖定、睡眠和喚醒：Windows 鎖定或進入睡眠時關閉手機螢幕；Windows 解鎖或喚醒時喚醒手機並開啟 PhoneBox（需要 ADB；僅限在「使用的手機」中選擇的手機；有 PIN、圖形或密碼的鎖定畫面仍需由您自己解鎖）"
+      "s.kiosk.followWindowsLock": "Windows 鎖定時顯示夜間畫面。電腦睡眠時讓所選手機休眠，喚醒並解鎖後開啟 PhoneBox 首頁。需要 ADB。請手動輸入 PIN 碼、圖形或密碼。",
+      "s.kiosk.chooseWindowsPhone": "請選擇要休眠和喚醒的手機。"
     }
   },
   "fa": {
     "strings": {
-      "s.kiosk.followWindowsLock": "پیروی از قفل، خواب و بازگشت رایانه: وقتی Windows قفل می‌شود یا به خواب می‌رود صفحه گوشی خاموش شود؛ وقتی Windows قفلش باز می‌شود یا از خواب برمی‌گردد گوشی بیدار و PhoneBox باز شود (نیازمند ADB؛ فقط گوشی انتخاب‌شده در «گوشی مورد استفاده»؛ صفحه قفل با PIN، الگو یا گذرواژه همچنان از شما می‌خواهد آن را باز کنید)"
+      "s.kiosk.followWindowsLock": "هنگام قفل شدن Windows صفحهٔ شب را نشان بده. گوشی انتخابی را همراه رایانه به خواب ببر و پس از بیداری و باز شدن قفل، صفحهٔ اصلی PhoneBox را باز کن. به ADB نیاز است. پین، الگو یا گذرواژه را دستی وارد کنید.",
+      "s.kiosk.chooseWindowsPhone": "برای خواب و بیداری یک گوشی انتخاب کنید."
     }
   }
 }));

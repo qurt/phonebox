@@ -26,6 +26,16 @@ async function open(page, { info = {}, config = {}, phones = null, language = 'e
   await expect(page.locator('#serial')).toBeVisible();
 }
 
+test('Windows sleep and wake warn until a phone is selected', async ({ page }) => {
+  await open(page, { config: { windowsSession: { follow: true } } });
+  const warning = page.locator('#windowsPhoneMissing');
+  await expect(warning).toHaveJSProperty('hidden', false);
+  await page.selectOption('#serial', 'DEMO0001');
+  await expect(warning).toHaveJSProperty('hidden', true);
+  await page.selectOption('#serial', '');
+  await expect(warning).toHaveJSProperty('hidden', false);
+});
+
 const TWICE = {
   devices: [MDNS, ADDRESS, 'emulator-5554'],
   deviceEntries: [

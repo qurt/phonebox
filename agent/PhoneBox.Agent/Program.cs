@@ -1080,6 +1080,7 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
     var audioControl = sp.GetRequiredService<AudioControl>();
     var audioNow = StateParts.Read("audio", () => audioControl.Snapshot());
     var zoneNow = LocalZone.Now();
+    var session = WindowsSessionState.Active?.Panel ?? default;
     return new
     {
         // the parts that call into Windows, a sound server or another lock go through StateParts: one that never returns is
@@ -1112,8 +1113,10 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
         toggles = StateParts.Read("toggles", () => cfgNow is null ? null : Shortcuts.States(cfgNow, push, audioControl, () => audioNow)),
         cycles = StateParts.Read("cycles", () => cfgNow is null ? null : Shortcuts.CycleStates(cfgNow)),
         phoneMic = StateParts.Read("phoneMic", () => sp.GetRequiredService<PhoneMic>().PhoneState(phoneMicCaptured)),
-        // Windows "follow the computer lock": while the session is locked, a panel with Standby on lets go of its screen hold
-        sessionLocked = WindowsSessionState.Locked,
+        // The panel can miss the whole sleep interval while USB is down.
+        sessionLocked = session.Locked,
+        sessionSleeping = session.Sleeping,
+        sessionHome = session.Home,
     };
 }
 

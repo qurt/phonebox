@@ -20,16 +20,9 @@ public sealed partial class AdbReverse
     /// <summary>The follower's view of <see cref="ChosenPhones"/>.</summary>
     internal IChosenPhones ChosenPhoneControl => _chosenPhones ??= new ChosenPhoneControl(this);
 
-    /// <summary>
-    /// A phone that connects while the Windows session is locked and the option is on goes to sleep like the others, and is
-    /// not lit. True when it was taken care of that way (the caller then skips its own wake).
-    /// </summary>
-    private async Task<bool> HoldWhileLockedAsync(string device, CancellationToken ct)
-    {
-        if (WindowsSessionState.Active is not { } session || !WindowsSessionState.Locked || !ChosenPhones().Contains(device)) return false;
-        await session.PhoneConnectedAsync(StableIdOf(device), ct);
-        return true;
-    }
+    private async Task<bool> HandleSessionReconnectAsync(string device, CancellationToken ct) =>
+        WindowsSessionState.Active is { } session && ChosenPhones().Contains(device)
+            && await session.PhoneConnectedAsync(StableIdOf(device), ct);
 
     /// <summary>
     /// Sends the sleep key to the chosen phones, or to those of <paramref name="only"/> (ids, see <see cref="StableIdOf"/>)
@@ -47,7 +40,7 @@ public sealed partial class AdbReverse
             {
                 await Adb(adb, ["-s", d, "shell", "input", "keyevent", "KEYCODE_SLEEP"], ct);
                 done.Add(StableIdOf(d));
-                log.LogInformation("{Device}: phone screen asleep (computer lock or sleep)", d);
+                log.LogInformation("{Device}: phone screen asleep (computer sleep)", d);
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { log.LogWarning(ex, "{Device}: failed to sleep phone screen", d); }
@@ -79,7 +72,7 @@ public sealed partial class AdbReverse
             }
             try
             {
-                await WakeWithPanelAsync(adb, d, ct);
+                await WakeWithPanelAsync(adb, d, ct, agentWake: StandbyOn(d) && cfg.Get().Display.WakeOnUnlock);
                 done.Add(id);
                 log.LogInformation("{Device}: phone screen awake, panel opened (computer unlock or resume)", d);
             }
@@ -90,17 +83,18 @@ public sealed partial class AdbReverse
     }
 
     /// <param name="woken">Told once the wake key got through, before the lock screen and the panel.</param>
-    private async Task WakeWithPanelAsync(string adb, string d, CancellationToken ct, Action? woken = null)
+    private async Task WakeWithPanelAsync(string adb, string d, CancellationToken ct, Action? woken = null, bool agentWake = false)
     {
         await Adb(adb, ["-s", d, "shell", "input", "keyevent", "KEYCODE_WAKEUP"], ct);
         woken?.Invoke();
         await StepOverKeyguardAsync(adb, d, ct);
-        await Adb(adb, ["-s", d, "shell", "am", "start", "-n", PanelActivity], ct);
+        await StartPanelAsync(adb, d, agentWake, ct);
     }
 }
 
 internal sealed class ChosenPhoneControl(AdbReverse adb) : IChosenPhones
 {
-    public Task<string[]> SleepAsync(IReadOnlyCollection<string>? only, CancellationToken ct) => adb.SleepChosenAsync(only, ct);
+    public string[] Targets => adb.ChosenPhones().Select(adb.StableIdOf).Distinct().ToArray();
+    public Task SleepAsync(IReadOnlyCollection<string> targets, CancellationToken ct) => adb.SleepChosenAsync(targets, ct);
     public Task<string[]> WakeAsync(IReadOnlyCollection<string> serials, CancellationToken ct) => adb.WakeChosenAsync(serials, ct);
 }

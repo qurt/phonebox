@@ -232,7 +232,7 @@ export let lastTouch = Date.now();
 export let lastUserTouch = 0;     // last real touch or key (rules wait a while after it)
 let lastFrameTouch = 0;           // Custom HTML touches also pause rotation, but don't defer rule switches
 export let wakeUntil = 0;
-let hostLockedSent = false;      // what the standby code of the app was last told about the computer's lock
+let hostSleepingSent = null;
 // The Bluetooth headset call link the app was last asked for (BluetoothMic.kt), and when. null until the first state:
 // the app outlives a panel reload (switching computers), so the first state must always reach it, a false included.
 let btMicSent = null, btMicAt = 0;
@@ -4651,7 +4651,8 @@ function perform(req) {
   } else {
     ruleHold = null;
     closeSheet(); closeOverview();
-    softGo(homeIndex());
+    if (req.now) goPage(homeIndex(), true, true);
+    else softGo(homeIndex());
   }
   if (req.kind !== 'home') lastAutoSwitch = Date.now();
   lastNav = Date.now();
@@ -5722,6 +5723,7 @@ export function isNight(now) {
 }
 
 export function setNight(on) {
+  if (D.state?.sessionLocked === true) on = true;
   if (on === nightOn) return;
   nightOn = on;
   document.body.classList.toggle('night', on);
@@ -6648,6 +6650,9 @@ export function applyState(s, replayGen = null) {
   const shownMedia = effectiveMedia(s.media); // s.media stays the agent's own reading (see above)
   // the overview may be open before the first frame or when the agent changes (an update): its version label follows
   const agentWas = D.state?.agentVersion;
+  // A full suspend/resume can pass without a single frame reaching the phone.
+  const returnHome = !s.sessionLocked && (D.state?.sessionLocked === true ||
+    (s.sessionHome > 0 && D.state?.sessionHome != null && s.sessionHome !== D.state.sessionHome));
   D.state = s;
   if (s.agentVersion !== agentWas && $('overview') && !$('overview').hidden) renderAppVersion();
   media = shownMedia;
@@ -6663,10 +6668,17 @@ export function applyState(s, replayGen = null) {
   // the "back" event can be missed while offline; the list of active rules settles it
   if (ruleHold && Array.isArray(s.rules) && !s.rules.includes(ruleHold.rule) && Date.now() - ruleHold.at > 8000) requestBack(ruleHold.rule);
   rulesPaused = s.rulesPaused || null;
-  // Windows "follow the computer lock": a locked session lets a standby panel release its screen hold until it unlocks
-  if ((s.sessionLocked === true) !== hostLockedSent) {
-    hostLockedSent = s.sessionLocked === true;
-    try { bridge?.setHostLocked?.(hostLockedSent); } catch (_) {}
+  // A plain Windows lock keeps the night clock lit. Only sleep releases Android's screen hold.
+  if ((s.sessionSleeping === true) !== hostSleepingSent) {
+    hostSleepingSent = s.sessionSleeping === true;
+    try { bridge?.setHostLocked?.(hostSleepingSent); } catch (_) {}
+  }
+  if (returnHome && !PREVIEW) {
+    wakeUntil = Date.now() + WAKE_MS;
+    setNight(false);
+    closeCameraView(); closeFolder();
+    navQueue = [];
+    perform({ kind: 'home', now: true });
   }
   syncBluetoothMic(s.phoneMic);
   if (!$('overview').hidden) renderRulesBtn();

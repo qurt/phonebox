@@ -23,12 +23,11 @@ public sealed class WindowsSessionTests : IDisposable
         /// <summary>A phone that is not here (still re-enumerating after a resume) stays pending.</summary>
         public HashSet<string> Absent { get; } = [];
 
-        public async Task<string[]> SleepAsync(IReadOnlyCollection<string>? only, CancellationToken ct)
+        public string[] Targets => Chosen;
+        public async Task SleepAsync(IReadOnlyCollection<string> targets, CancellationToken ct)
         {
-            var targets = Chosen.Where(c => only is null || only.Contains(c)).ToArray();
             lock (Calls) Calls.Add("sleep:" + string.Join(",", targets));
-            if (OnSleep is { } hook) await hook(only, ct);
-            return targets;
+            if (OnSleep is { } hook) await hook(targets, ct);
         }
 
         public Task<string[]> WakeAsync(IReadOnlyCollection<string> serials, CancellationToken ct)
@@ -88,60 +87,48 @@ public sealed class WindowsSessionTests : IDisposable
             await rig.Send(s);
         await rig.Policy.PhoneConnectedAsync("P1");
         Assert.Empty(rig.Phones.Calls);
-        Assert.False(rig.Policy.HoldsPanelDark);
+        Assert.False(rig.Policy.Panel.Locked);
     }
 
     // ---- lock and unlock
 
     [Fact]
-    public async Task LockSleepsTheChosenPhoneAndUnlockWakesIt()
+    public async Task LockShowsNightWithoutReleasingTheScreenAndUnlockReturnsHomeOnce()
     {
         var rig = new Rig();
         await rig.Send(SessionSignal.Lock);
-        Assert.Equal(["sleep:P1"], rig.Phones.Calls);
-        Assert.Equal(["P1"], rig.Policy.Slept);
+        Assert.True(rig.Policy.Panel.Locked);
+        Assert.False(rig.Policy.Panel.Sleeping);
+        Assert.False(await rig.Policy.PhoneConnectedAsync("P1"));
         await rig.Send(SessionSignal.Unlock);
-        Assert.Equal(["sleep:P1", "wake:P1"], rig.Phones.Calls);
-        Assert.Empty(rig.Policy.Slept);
+        await rig.Send(SessionSignal.Unlock);
+        Assert.False(rig.Policy.Panel.Locked);
+        Assert.Equal(1, rig.Policy.Panel.Home);
+        Assert.Empty(rig.Phones.Calls);
     }
 
     [Fact]
     public async Task WithNoChosenPhoneNothingIsSleptOrWoken()
     {
         var rig = new Rig();
-        rig.Phones.Chosen = []; // no "Phone to use", or it is not connected over adb
-        await rig.Send(SessionSignal.Lock);
-        await rig.Send(SessionSignal.Unlock);
-        Assert.Equal(["sleep:"], rig.Phones.Calls); // asked once, nothing reached, so nothing to wake
-        Assert.Empty(rig.Policy.Slept);
-    }
-
-    [Fact]
-    public async Task UnlockWakesOnlyAPhoneThisFollowerPutToSleep()
-    {
-        var rig = new Rig { Enabled = false };
-        await rig.Send(SessionSignal.Lock);      // the option was off: the phone was not touched
-        rig.Enabled = true;
-        await rig.Send(SessionSignal.Unlock);    // switched on while locked: still nothing to wake
+        rig.Phones.Chosen = [];
+        await rig.Send(SessionSignal.Suspend);
+        await rig.Send(SessionSignal.Resume);
         Assert.Empty(rig.Phones.Calls);
-
-        await rig.Send(SessionSignal.Lock);
-        await rig.Send(SessionSignal.Unlock);
-        await rig.Send(SessionSignal.Unlock);    // a second unlock has nothing left to wake
-        Assert.Equal(["sleep:P1", "wake:P1"], rig.Phones.Calls);
+        Assert.Empty(rig.Policy.Pending);
     }
 
     [Fact]
     public async Task APhoneThatDidNotTakeTheWakeKeyIsTriedAgainAtTheNextSignal()
     {
         var rig = new Rig();
-        await rig.Send(SessionSignal.Lock);
+        await rig.Send(SessionSignal.Suspend);
         rig.Phones.FailWake = true;
-        await rig.Send(SessionSignal.Unlock);
-        Assert.Equal(["P1"], rig.Policy.Slept);
+        await rig.Send(SessionSignal.Resume);
+        Assert.Equal(["P1"], rig.Policy.Pending);
         rig.Phones.FailWake = false;
         await rig.Send(SessionSignal.Resume);
-        Assert.Empty(rig.Policy.Slept);
+        Assert.Empty(rig.Policy.Pending);
         Assert.Equal(["sleep:P1", "wake:P1", "wake:P1"], rig.Phones.Calls);
     }
 
@@ -174,8 +161,13 @@ public sealed class WindowsSessionTests : IDisposable
         await rig.Send(SessionSignal.Lock);      // lock, then suspend: the usual order
         await rig.Send(SessionSignal.Suspend);
         await rig.Send(SessionSignal.Resume);    // Windows is back, the lock screen is up
+        Assert.True(rig.Policy.Panel.Sleeping);
+        Assert.True(await rig.Policy.PhoneConnectedAsync("P1"));
+        Assert.Equal(0, rig.Policy.Panel.Home);
         Assert.DoesNotContain("wake:P1", rig.Phones.Calls);
         await rig.Send(SessionSignal.Unlock);
+        Assert.False(rig.Policy.Panel.Sleeping);
+        Assert.Equal(1, rig.Policy.Panel.Home);
         Assert.Equal("wake:P1", rig.Phones.Calls[^1]);
         Assert.Equal(1, rig.Phones.Calls.Count(c => c.StartsWith("wake")));
     }
@@ -205,7 +197,10 @@ public sealed class WindowsSessionTests : IDisposable
         };
         await rig.Send(SessionSignal.Suspend).WaitAsync(TimeSpan.FromSeconds(10));
         Assert.True(cancelled);
-        Assert.Empty(rig.Policy.Slept); // the key did not land: nothing to wake later
+        Assert.Equal(["P1"], rig.Policy.Pending);
+        await rig.Send(SessionSignal.Resume);
+        Assert.Equal(["sleep:P1", "wake:P1"], rig.Phones.Calls);
+        Assert.Equal(1, rig.Policy.Panel.Home);
     }
 
     [Fact]
@@ -222,9 +217,9 @@ public sealed class WindowsSessionTests : IDisposable
         var resume = rig.Send(SessionSignal.Resume);
         hold.SetResult();
         await Task.WhenAll(suspend, lockTask, unlock, resume).WaitAsync(TimeSpan.FromSeconds(10));
-        // exactly one sleep (the suspend's): the lock's sleep was dropped because the session was unlocked by then
+        // The lock during the delayed suspend must not add another sleep.
         Assert.Single(rig.Phones.Calls, c => c.StartsWith("sleep"));
-        Assert.Empty(rig.Policy.Slept);
+        Assert.Empty(rig.Policy.Pending);
     }
 
     // ---- a wake that does not land at once
@@ -238,9 +233,9 @@ public sealed class WindowsSessionTests : IDisposable
         await rig.Send(SessionSignal.Suspend);
         rig.Phones.Absent.Add("P1");                  // the USB phone is re-enumerating when the computer resumes
         await rig.Send(SessionSignal.Resume);
-        Assert.Equal(["P1"], rig.Policy.Slept);       // not dropped: it is still ours to wake
+        Assert.Equal(["P1"], rig.Policy.Pending);       // not dropped: it is still ours to wake
         rig.Phones.Absent.Clear();                    // and now it is back
-        await WaitFor(() => rig.Policy.Slept.Length == 0);
+        await WaitFor(() => rig.Policy.Pending.Length == 0);
         Assert.True(rig.Phones.Calls.Count(c => c.StartsWith("wake")) >= 2);
     }
 
@@ -248,29 +243,29 @@ public sealed class WindowsSessionTests : IDisposable
     public async Task AFailedWakeIsRetriedWithoutANewSignalAndTheRetriesStop()
     {
         var rig = new Rig(retries: Quick);
-        await rig.Send(SessionSignal.Lock);
+        await rig.Send(SessionSignal.Suspend);
         rig.Phones.FailWake = true;
-        await rig.Send(SessionSignal.Unlock);
+        await rig.Send(SessionSignal.Resume);
         // the four retries are over (waited for, not timed: a slow runner needs longer than four 20 ms pauses)
         await WaitFor(() => { lock (rig.Phones.Calls) return rig.Phones.Calls.Count(c => c.StartsWith("wake")) >= 1 + Quick.Length; });
         var tries = rig.Phones.Calls.Count(c => c.StartsWith("wake"));
         Assert.Equal(1 + Quick.Length, tries);
         await Task.Delay(200);
         Assert.Equal(tries, rig.Phones.Calls.Count(c => c.StartsWith("wake"))); // it gives up; the next signal starts over
-        Assert.Equal(["P1"], rig.Policy.Slept);
+        Assert.Equal(["P1"], rig.Policy.Pending);
         rig.Phones.FailWake = false;
         await rig.Send(SessionSignal.Lock);
         await rig.Send(SessionSignal.Unlock);
-        Assert.Empty(rig.Policy.Slept);
+        Assert.Empty(rig.Policy.Pending);
     }
 
     [Fact]
     public async Task TheRetriesStopWhenTheSessionLocksAgain()
     {
         var rig = new Rig(retries: [TimeSpan.FromMilliseconds(150), TimeSpan.FromMilliseconds(150)]);
-        await rig.Send(SessionSignal.Lock);
+        await rig.Send(SessionSignal.Suspend);
         rig.Phones.FailWake = true;
-        await rig.Send(SessionSignal.Unlock);
+        await rig.Send(SessionSignal.Resume);
         await rig.Send(SessionSignal.Lock);           // the user walked away again
         await Task.Delay(500);
         Assert.Equal(1, rig.Phones.Calls.Count(c => c.StartsWith("wake")));
@@ -285,12 +280,12 @@ public sealed class WindowsSessionTests : IDisposable
         await rig.Send(SessionSignal.Lock);
         rig.Ending = true;                         // Windows starts ending the session (shutdown, restart, sign-out)
         // shutting down from a locked session: the panel is not told "unlocked", it must not retake its hold
-        Assert.True(rig.Policy.HoldsPanelDark);
+        Assert.True(rig.Policy.Panel.Locked);
         await rig.Send(SessionSignal.Unlock);
         await rig.Send(SessionSignal.Suspend);
         await rig.Send(SessionSignal.Resume);
         await rig.Policy.PhoneConnectedAsync("P2");
-        Assert.Equal(["sleep:P1"], rig.Phones.Calls);
+        Assert.Empty(rig.Phones.Calls);
     }
 
     [Fact]
@@ -307,22 +302,21 @@ public sealed class WindowsSessionTests : IDisposable
     // ---- connecting while locked, and the panel
 
     [Fact]
-    public async Task APhoneThatConnectsWhileLockedIsSleptAndWokenAtUnlock()
+    public async Task LateReconnectAfterRetriesStillWakesTheOriginalPhone()
     {
         var rig = new Rig();
-        await rig.Policy.PhoneConnectedAsync("P1"); // not locked: nothing
-        Assert.Empty(rig.Phones.Calls);
-        await rig.Send(SessionSignal.Lock);
-        rig.Phones.Calls.Clear();
-        rig.Phones.Chosen = ["P1", "P2"];
-        await rig.Policy.PhoneConnectedAsync("P2");
-        Assert.Equal(["sleep:P2"], rig.Phones.Calls);
-        await rig.Send(SessionSignal.Unlock);
-        Assert.Contains("wake:P1,P2", rig.Phones.Calls);
+        await rig.Send(SessionSignal.Suspend);
+        rig.Phones.Absent.Add("P1");
+        await rig.Send(SessionSignal.Resume);
+        Assert.False(await rig.Policy.PhoneConnectedAsync("P2"));
+        rig.Phones.Absent.Clear();
+        Assert.True(await rig.Policy.PhoneConnectedAsync("P1"));
+        Assert.Empty(rig.Policy.Pending);
+        Assert.Equal(["sleep:P1", "wake:P1", "wake:P1"], rig.Phones.Calls);
     }
 
     [Fact]
-    public async Task ALockedSessionMakesThePanelDropItsHoldOnlyWithTheOptionOn()
+    public async Task LockShowsNightOnlyWithTheOptionOn()
     {
         var rig = new Rig();
         using var follower = new WindowsSessionFollower(new FakeEvents(), rig.Policy);
@@ -352,8 +346,8 @@ public sealed class WindowsSessionTests : IDisposable
         var events = new FakeEvents();
         var follower = new WindowsSessionFollower(events, rig.Policy);
         events.Raise(SessionSignal.Lock);
-        await WaitFor(() => rig.Phones.Calls.Count == 1);
-        Assert.Equal(["sleep:P1"], rig.Phones.Calls);
+        await WaitFor(() => rig.Policy.Panel.Locked);
+        Assert.Empty(rig.Phones.Calls);
         Assert.Same(rig.Policy, WindowsSessionState.Active);
         follower.Dispose();
         Assert.True(events.Disposed);
@@ -370,7 +364,7 @@ public sealed class WindowsSessionTests : IDisposable
         rig.Phones.OnSleep = async (_, _) => await Task.Delay(300);
         events.Raise(SessionSignal.Suspend); // returns only after the key was sent: Windows then goes to sleep
         Assert.Equal(["sleep:P1"], rig.Phones.Calls);
-        Assert.Equal(["P1"], rig.Policy.Slept);
+        Assert.Equal(["P1"], rig.Policy.Pending);
         await Task.CompletedTask;
     }
 
@@ -487,11 +481,11 @@ public sealed class WindowsSessionTests : IDisposable
     }
 
     [Fact]
-    public async Task ANewPhoneWhileLockedIsHeldDarkInsteadOfLit()
+    public async Task AReconnectingPhoneStaysAsleepUntilUnlockAfterResume()
     {
         using var t = new Temp();
         var adb = t.Adb(["P1"], chosen: "P1");
-        var hold = typeof(AdbReverse).GetMethod("HoldWhileLockedAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var hold = typeof(AdbReverse).GetMethod("HandleSessionReconnectAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
         Task<bool> Ask() => (Task<bool>)hold.Invoke(adb, ["P1", CancellationToken.None])!;
 
         Assert.False(await Ask());                       // no follower running: the caller lights the phone as before
@@ -502,9 +496,11 @@ public sealed class WindowsSessionTests : IDisposable
         using var follower = new WindowsSessionFollower(new FakeEvents(), policy);
         Assert.False(await Ask());                       // running, but the session is not locked
         await policy.HandleAsync(SessionSignal.Lock);
-        Assert.Single(t.Calls());                        // the lock itself put the chosen phone to sleep
-        Assert.True(await Ask());                        // locked: the phone is slept again and not lit
-        Assert.Equal(2, t.Calls().Count(c => c.EndsWith("KEYCODE_SLEEP")));
+        Assert.False(await Ask());
+        await policy.HandleAsync(SessionSignal.Suspend);
+        await policy.HandleAsync(SessionSignal.Resume);
+        Assert.True(await Ask());
+        Assert.Single(t.Calls(), c => c.EndsWith("KEYCODE_SLEEP"));
         Assert.DoesNotContain(t.Calls(), c => c.Contains("am start"));
     }
 }
