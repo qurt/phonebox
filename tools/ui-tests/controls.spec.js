@@ -470,7 +470,9 @@ test('push-to-talk releases the microphone after pointer release', async ({ page
 
 test('power controls show only the buttons left on', async ({ page }) => {
   await show(page, 'power-controls', { showRestart: false, showShutdown: false });
-  await expect(page.getByRole('button', { name: /Hold:/ })).toHaveText(['Hold: sleep']);
+  const sleep = page.getByRole('button', { name: /Hold: sleep/ });
+  await expect(sleep.locator('[data-icon="moon"]')).toBeVisible();
+  await expect(page.locator('.deck-sleep-only')).toHaveJSProperty('innerText', '');
 });
 
 test('power controls hide hibernate by default and show it when enabled', async ({ page }) => {

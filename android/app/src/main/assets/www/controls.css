@@ -188,3 +188,9 @@ html[data-theme="neumorphism"] .dev-servers .dev-card,html[data-theme="neumorphi
   .listen-body>.w-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .listen-volume>.ico{display:none}
 }
+.control-deck.deck-sleep-only { padding: 0; }
+.deck-sleep-only .deck-power-grid { flex: 1; overflow: hidden; }
+.deck-sleep-only .deck-hold { display: grid; place-items: center; padding: 0; min-height: 0; border: 0; background: transparent; touch-action: none; }
+.deck-sleep-only .deck-hold.held { background: var(--accent,#60a5fa); }
+.deck-sleep-only .deck-hold .ico { width: 52%; height: 52%; fill: currentColor; stroke-width: 1; }
+.deck-sleep-only.deck-offline::after { display: none; }

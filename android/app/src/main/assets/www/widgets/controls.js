@@ -544,10 +544,15 @@ function heldButton(box, label, action) {
   box.append(b, h('div', 'deck-caption', tp('Hold to activate')));
   return press;
 }
-function hold(box, options, power = null) {
+function hold(box, options, power = null, moonOnly = false) {
   const b = h('button', 'deck-hold', holdLabel(power)); b.type = 'button';
   b.disabled = true;
   const status = h('div', 'deck-caption', power ? tp('Hold for 2 seconds') : tp('Release to restore the microphone')); box.append(b, status);
+  if (moonOnly) {
+    b.setAttribute('aria-label', b.textContent + '. ' + status.textContent);
+    b.replaceChildren(icon('moon'));
+    status.hidden = true;
+  }
   let held = false, lease = null, timer = 0, renewal = 0, device = null, turn = 0;
   const giveBack = async old => {
     if (old && !power) try { await deckCommand('ptt', { op: 'end', lease: old }); } catch (_) { /* the server lease expires independently */ }
@@ -1549,7 +1554,12 @@ export function registerDeckWidget(type, title, mode = type) {
         // each button can be hidden in the widget's options (#1308); saved widgets default sleep/restart/shutdown to shown and hibernate to hidden
         const shown = ['sleep', 'restart', 'shutdown', 'hibernate'].filter(action =>
           action === 'hibernate' ? o.showHibernate === true : o['show' + action[0].toUpperCase() + action.slice(1)] !== false);
-        const components = shown.map(action => { const item = h('div', 'deck-power-item'); group.append(item); return hold(item, o, action); });
+        const moonOnly = shown.length === 1 && shown[0] === 'sleep';
+        if (moonOnly) {
+          heading.remove();
+          box.classList.add('deck-sleep-only');
+        }
+        const components = shown.map(action => { const item = h('div', 'deck-power-item'); group.append(item); return hold(item, o, action, moonOnly); });
         component = { render(data) { components.forEach(c => c.render(data)); }, destroy() { components.forEach(c => c.destroy()); } };
       } else if (mode === 'duck') {
         let enabled = false; const b = button(t('w.enableDucking'), () => deckCommand('duck', { op: enabled ? 'off' : 'on', value: o.level ?? 25 })); box.append(b);
