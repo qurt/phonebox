@@ -2551,7 +2551,7 @@ public sealed partial class ConfigStore(string path)
             || items[0].ValueKind != JsonValueKind.Object || !items[0].TryGetProperty("id", out var entity)
             || entity.ValueKind != JsonValueKind.String || !entity.ValueEquals("light.gostinaia_nastolnaia_lampa")) return;
 
-        var ids = new BatteryDeviceIds(Path.GetDirectoryName(path) ?? AppPaths.ConfigDir);
+        var ids = new BatteryDeviceIds(DataDir);
         lamp.Type = "batteries";
         lamp.Options = null;
         lamp.Set("layout", "single");
