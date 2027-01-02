@@ -2543,6 +2543,26 @@ public sealed partial class ConfigStore(string path)
         return elapsed >= TimeSpan.Zero && elapsed < _statInterval ? snapshot : null;
     }
 
+    internal void UpgradeHomePanel(AgentConfig config)
+    {
+        var lamp = config.Pages.FirstOrDefault(p => p.Id == "home")?.Widgets?
+            .FirstOrDefault(w => w.Id == "ha" && w.Type == "ha");
+        if (lamp?.Opt("items") is not { ValueKind: JsonValueKind.Array } items || items.GetArrayLength() != 1
+            || items[0].ValueKind != JsonValueKind.Object || !items[0].TryGetProperty("id", out var entity)
+            || entity.ValueKind != JsonValueKind.String || !entity.ValueEquals("light.gostinaia_nastolnaia_lampa")) return;
+
+        var ids = new BatteryDeviceIds(Path.GetDirectoryName(path) ?? AppPaths.ConfigDir);
+        lamp.Type = "batteries";
+        lamp.Options = null;
+        lamp.Set("layout", "single");
+        lamp.Set("device", new { id = ids.IdFor(BatteryMonitor.VaderKey), name = BatteryMonitor.VaderName, kind = "controller" });
+
+        if (config.Pages.Any(p => p.Id == "home-assistant" || p.Widgets?.Any(w => w.Type == "hadash") == true)) return;
+        var dashboard = new WidgetConfig { Id = "hadash", Type = "hadash", W = 12, H = 6 };
+        dashboard.Set("kiosk", false);
+        config.Pages.Add(new PageConfig { Id = "home-assistant", Title = "Home Assistant", Icon = "🏡", Widgets = [dashboard] });
+    }
+
     private void RefreshLocked()
     {
         try
@@ -2553,6 +2573,7 @@ public sealed partial class ConfigStore(string path)
             {
                 var (loaded, ignored) = ConfigLoad.Read(File.ReadAllText(path));
                 _config = Normalize(loaded);
+                UpgradeHomePanel(_config);
                 _stamp = stamp;
                 _ignored = ignored;
                 _ignoredKept = false;

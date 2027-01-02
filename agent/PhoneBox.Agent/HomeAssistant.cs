@@ -27,9 +27,9 @@ public static class HaAddress
     {
         var text = url?.Trim();
         if (!Uri.TryCreate(text, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) return null;
-        if (u.UserInfo.Length == 0) return text;
-        var clean = new UriBuilder(u) { UserName = "", Password = "" }.Uri.ToString();
-        return text!.EndsWith('/') ? clean : clean.TrimEnd('/');
+        if (u.UserInfo.Length == 0 && u.Query.Length == 0 && u.Fragment.Length == 0) return text;
+        var clean = new UriBuilder(u) { UserName = "", Password = "", Query = "", Fragment = "" }.Uri.ToString();
+        return text!.Split('?', '#')[0].EndsWith('/') ? clean : clean.TrimEnd('/');
     }
 
     public static string[] Alternatives(string? url, Func<string, string[]>? resolve = null)

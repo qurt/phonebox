@@ -129,6 +129,14 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
                 try
                 {
                     var bt = await bluetooth;
+                    try
+                    {
+                        if (await ReadVader(ct) is { } pad) bt.Add(pad);
+                    }
+                    catch (Exception ex) when (!ct.IsCancellationRequested)
+                    {
+                        log.LogDebug("batteries (Flydigi): {Msg}", ex.Message);
+                    }
                     lock (_publishLock)
                     {
                         _btDevices = bt;

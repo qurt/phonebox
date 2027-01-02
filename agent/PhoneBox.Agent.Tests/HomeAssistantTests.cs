@@ -8,6 +8,10 @@ using Xunit;
 /// <summary>Talks to a fake Home Assistant: states are filtered to the widgets' entities, switching maps to services.</summary>
 public sealed class HomeAssistantTests : IDisposable
 {
+    [Fact]
+    public void DashboardAddressOmitsCredentialsQueryAndFragment()
+        => Assert.Equal("https://ha.local:8123/base", HaAddress.ForPhone("https://user:pass@ha.local:8123/base?token=test#secret"));
+
     private readonly HttpListener _server;
     private readonly string _url;
     private readonly string _configPath = Path.Combine(Path.GetTempPath(), $"phonebox-test-{Guid.NewGuid():N}.json");

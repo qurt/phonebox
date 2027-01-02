@@ -909,6 +909,7 @@ class MainActivity : Activity(), SensorEventListener {
     /** A dead renderer leaves its WebView unusable: destroy it, put a fresh one in the window, and load the panel again.
      *  The page restores its own night screen from storage; immersive mode and the standby screen hold are re-applied. */
     private fun recoverPanelWebView(gone: WebView) {
+        closeDashboard()
         if (destroyed || isFinishing || isDestroyed || gone !== web) return // a late callback from an old view
         dismissFullscreenView(requestExit = false, restoreFocus = false)
         stopScreenVideo()
@@ -1593,6 +1594,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onDestroy() {
         destroyed = true
+        closeDashboard()
         resumed = false
         panelInFront = false
         dismissFullscreenView(restoreFocus = false)
@@ -1915,7 +1917,60 @@ class MainActivity : Activity(), SensorEventListener {
         true
     } catch (_: Exception) { false } // CanceledException, or another app's intent refused (screen pinning…)
 
+    private var dashboardView: WebView? = null
+
+    private fun closeDashboard() {
+        dashboardView?.let {
+            dashboardView = null
+            (it.parent as? ViewGroup)?.removeView(it)
+            it.destroy()
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun placeDashboard(url: String, box: FloatArray) {
+        if (dashboardView?.tag != url) closeDashboard()
+        if (url.isEmpty() || destroyed || !hasWeb) return
+        val uri = android.net.Uri.parse(url)
+        if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrEmpty() || uri.host == ASSET_HOST ||
+            uri.userInfo != null || uri.query != null || uri.fragment != null || uri.path?.endsWith("/lovelace") != true) return
+        val parent = web.parent as? FrameLayout ?: return
+        val (x, y, w, h) = box.map { Math.round(it * resources.displayMetrics.density) }
+        val params = FrameLayout.LayoutParams(w, h, Gravity.TOP or Gravity.LEFT).apply {
+            leftMargin = x
+            topMargin = y
+        }
+        val existing = dashboardView
+        if (existing != null) {
+            existing.layoutParams = params
+            return
+        }
+        val view = WebView(this)
+        dashboardView = view
+        view.tag = url
+        view.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+        }
+        view.webViewClient = object : WebViewClient() {
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (dashboardView === view) closeDashboard()
+                return true
+            }
+        }
+        parent.addView(view, params)
+        view.loadUrl(url)
+    }
+
     inner class Bridge {
+        @JavascriptInterface
+        fun haDashboard(key: String, url: String, left: Float, top: Float, width: Float, height: Float) {
+            val box = floatArrayOf(left, top, width, height)
+            if (ok(key) && box.all { it.isFinite() }) runOnUiThread { placeDashboard(url, box) }
+        }
+
         private fun ok(key: String) = key == bridgeKey
 
         @JavascriptInterface

@@ -18,11 +18,11 @@ internal sealed class BatteryDeviceIds(string directory, Action? pause = null)
 
     internal Reading ForPanel(DeviceBattery device)
     {
-        string? id = null;
-        if (device.SourceKey is { } source && _key.Value is { } key)
-            id = Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(source)))[..32];
-        return new(device.Name, device.Level, device.Kind, device.Charging, id);
+        return new(device.Name, device.Level, device.Kind, device.Charging, IdFor(device.SourceKey));
     }
+
+    internal string? IdFor(string? source) => source is not null && _key.Value is { } key
+        ? Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(source)))[..32] : null;
 
     private const int Tries = 6;
 

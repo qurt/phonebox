@@ -377,6 +377,22 @@ W.hadash = {
       due = Date.now() + (up ? 60000 : 15000);
       timer = setTimeout(check, 1000);
     };
+    // HA can require SAMEORIGIN. A dedicated Android WebView keeps its login out of the panel bridge.
+    if (bridge?.haDashboard && !PREVIEW && page?.id === 'home-assistant' && page.widgets.length === 1 && dashboard === '/lovelace' && !query) {
+      let last = '';
+      const place = () => {
+        const r = box.getBoundingClientRect();
+        const show = visible() && r.width && r.height && box.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        const args = [show ? addresses()[0] + dashboard : '', r.left, r.top, r.width, r.height];
+        const key = show ? JSON.stringify(args) : '';
+        if (key !== last) { bridge.haDashboard(...args); last = key; }
+      };
+      const poll = setInterval(place, 200);
+      return { update() {}, destroy() {
+        clearInterval(poll);
+        if (last) bridge.haDashboard('', 0, 0, 0, 0);
+      } };
+    }
     const parkKey = framesMove && page?.id != null && w?.id != null ? page.id + ' / ' + w.id : '';
     const parked = parkKey ? haParked.get(parkKey) : null;
     if (parked) {

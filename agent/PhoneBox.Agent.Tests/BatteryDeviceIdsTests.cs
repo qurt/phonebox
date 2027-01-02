@@ -17,6 +17,42 @@ public sealed class BatteryDeviceIdsTests : IDisposable
     public void Dispose() => _directory.Delete(recursive: true);
 
     [Fact]
+    public void LampUpgradeKeepsOtherCardsAndMatchesTheVaderHeartbeat()
+    {
+        var lamp = new WidgetConfig { Id = "ha", Type = "ha", X = 6, Y = 2, W = 3, H = 2 };
+        lamp.Set("items", new[] { new { id = "light.gostinaia_nastolnaia_lampa" } });
+        var clock = new WidgetConfig { Id = "clock", Type = "clock" };
+        var home = new PageConfig { Id = "home", Widgets = [clock, lamp] };
+        var config = new AgentConfig { Pages = [home] };
+        var store = new ConfigStore(Path.Combine(_directory.FullName, "config.json"));
+        store.UpgradeHomePanel(config);
+        store.UpgradeHomePanel(config);
+        Assert.Same(clock, home.Widgets![0]);
+        Assert.Equal("batteries", lamp.Type);
+        Assert.Equal("single", lamp.Str("layout"));
+        Assert.Equal(2, config.Pages.Count);
+        var dash = Assert.Single(config.Pages[1].Widgets!);
+        Assert.Equal("hadash", dash.Type);
+        Assert.False(dash.Bool("kiosk"));
+
+        var report = new byte[33];
+        new byte[] { 0, 90, 165, 1, 1, 0, 130, 2 }.CopyTo(report, 0);
+        report[12] = 0x14;
+        var pad = Assert.IsType<DeviceBattery>(BatteryMonitor.ParseVader(report));
+        Assert.Equal(80, pad.Level);
+        Assert.True(pad.Charging);
+        var id = lamp.Opt("device")!.Value.GetProperty("id").GetString();
+        Assert.NotNull(id);
+        Assert.Equal(id, Start().ForPanel(pad).Id);
+        Assert.Null(BatteryMonitor.ParseVader([]));
+        report[12] = 6;
+        Assert.Null(BatteryMonitor.ParseVader(report));
+        report[12] = 4;
+        report[7] = 0;
+        Assert.Null(BatteryMonitor.ParseVader(report));
+    }
+
+    [Fact]
     public void PanelReceivesOnlyTheKeyedIdAndItSurvivesRestart()
     {
         var first = Start().ForPanel(Mouse);
